@@ -1,0 +1,11 @@
+openai
+langgraph
+langgraph-checkpoint-sqlite
+requests
+beautifulsoup4
+pydantic
+python-dotenv
+playwright
+streamlit
+pandas
+ddgs
