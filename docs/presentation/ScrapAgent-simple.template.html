@@ -91,6 +91,24 @@
   .tech { display: flex; gap: 12px; flex-wrap: wrap; margin-top: auto; margin-bottom: 20px; }
   .tech span { padding: 10px 18px; border-radius: 12px; background: var(--indigo2); color: var(--ink); font: 600 20px var(--font); }
 
+  /* langgraph */
+  .code { background: #16223D; color: #E4DACB; border-radius: 24px; padding: 30px 34px; font: 500 21px/1.65 "Consolas", "Courier New", monospace;
+          box-shadow: 0 20px 40px rgba(27,42,74,.22); white-space: pre; }
+  .code .c { color: #8E9BB5; } .code .k { color: #D9BC8C; } .code .s { color: #B9C7E2; }
+  .concept { display: flex; gap: 20px; align-items: flex-start; padding: 22px 0; border-bottom: 1px solid var(--line); }
+  .concept:first-child { padding-top: 4px; }
+  .concept .ico { width: 56px; height: 56px; flex: none; }
+  .concept h3 { font: 700 26px var(--font); margin: 2px 0 6px; }
+  .concept p { font-size: 21px; line-height: 1.45; color: var(--ink2); margin: 0; }
+  /* tableau des resultats */
+  table.res { width: 100%; border-collapse: collapse; margin-top: 34px; font-size: 22px; }
+  table.res th { text-align: left; font: 700 15px var(--font); letter-spacing: 1.2px; text-transform: uppercase; color: var(--mute);
+                 padding: 10px 16px; border-bottom: 2px solid var(--line); }
+  table.res td { padding: 14px 16px; border-bottom: 1px solid var(--line); color: var(--ink2); }
+  table.res td b { color: var(--ink); }
+  .tag { display: inline-block; padding: 4px 12px; border-radius: 999px; font: 700 15px var(--font); letter-spacing: .5px; }
+  .tag.sc { background: #EAE0D0; color: #1B2A4A; } .tag.cp { background: #F1E6D2; color: #8A6A3B; }
+
   svg text { font-family: var(--font); }
 
   /* animations rejouees a chaque diapositive */
@@ -129,6 +147,8 @@
     <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.3v.2"/></symbol>
     <symbol id="i-question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 015 0c0 1.7-2.5 2-2.5 4"/><path d="M12 17v.2"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13"/><path d="M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M7.2 6H15a3.5 3.5 0 010 7H9a3.5 3.5 0 000 7h7.8"/></symbol>
     <marker id="a-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#A59682"/></marker>
     <marker id="a-coral" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#A65A43"/></marker>
     <marker id="a-indigo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1B2A4A"/></marker>
@@ -259,7 +279,40 @@
   </aside>
 </section>
 
-<!-- 6. Le garde-fou -->
+<!-- 6. LangGraph -->
+<section class="slide">
+  <span class="kicker rise">La technologie</span>
+  <h2 class="rise" style="--d:1">LangGraph : le chef d’orchestre <span class="grad">des agents</span></h2>
+  <div class="grid2" style="margin-top:36px; gap:56px; align-items:start; grid-template-columns: 1.05fr 1fr;">
+    <div class="code pop" style="--d:2"><span class="c"># graph/multi_agent_graph.py</span>
+g = <span class="k">StateGraph</span>(MultiAgentState)
+
+<span class="c"># chaque agent devient un nœud</span>
+g.add_node(<span class="s">"orchestrator"</span>, orchestrator.run)
+g.add_node(<span class="s">"navigator"</span>, navigator.run)
+g.add_node(<span class="s">"extractor"</span>, extractor.run)
+g.add_node(<span class="s">"quality_check"</span>, quality.check)
+
+<span class="c"># l’agent choisit qui prend la main</span>
+g.add_conditional_edges(<span class="s">"extractor"</span>,
+    handoff, [<span class="s">"quality_check"</span>])</div>
+    <div>
+      <div class="concept rise" style="--d:3"><div class="ico" style="background:var(--indigo2);"><svg class="i"><use href="#i-orch"/></svg></div>
+        <div><h3>Des nœuds</h3><p>Chaque agent est un nœud du graphe : une fonction qui lit l’état et renvoie ce qu’elle a changé.</p></div></div>
+      <div class="concept rise" style="--d:4"><div class="ico" style="background:var(--amber2);"><svg class="i"><use href="#i-db"/></svg></div>
+        <div><h3>Un état partagé</h3><p>Page en cours, produits validés, messages : un « tableau noir » que tous les agents lisent et complètent.</p></div></div>
+      <div class="concept rise" style="--d:5"><div class="ico" style="background:var(--sky2);"><svg class="i"><use href="#i-route"/></svg></div>
+        <div><h3>Des arêtes conditionnelles</h3><p>Chaque agent indique à qui il passe la main ; le graphe n’autorise que les transitions prévues.</p></div></div>
+    </div>
+  </div>
+  <aside class="notes" data-title="LangGraph" data-time="1 min">
+    <p>Pour faire collaborer les agents, nous utilisons <b>LangGraph</b>, une bibliothèque qui décrit un programme comme un graphe.</p>
+    <p>Trois idées. Un : chaque agent est un <b>nœud</b> du graphe. Deux : les nœuds partagent un <b>état</b>, comme un tableau noir : la page en cours, les produits validés, les messages. Chaque agent lit cet état et renvoie seulement ce qu’il a modifié.</p>
+    <p>Trois : les <b>arêtes conditionnelles</b>. Chaque agent indique à qui il passe la main, et le graphe suit cette indication, mais seulement vers les transitions prévues : par exemple, l’Extracteur ne peut passer la main qu’au Contrôleur qualité. C’est ce qui rend le système prévisible.</p>
+  </aside>
+</section>
+
+<!-- 7. Le garde-fou -->
 <section class="slide">
   <span class="kicker green rise">Le garde-fou</span>
   <h2 class="rise" style="--d:1">Rien n’est gardé s’il n’est pas <span class="grad-g">écrit sur la page</span></h2>
@@ -283,26 +336,31 @@
   </aside>
 </section>
 
-<!-- 7. Resultats -->
+<!-- 8. Resultats -->
 <section class="slide">
   <span class="kicker rise">Résultats</span>
   <h2 class="rise" style="--d:1">Fiable, et <span class="grad">presque sans LLM</span></h2>
-  <div class="grid3" style="margin-top:40px;">
+  <div class="grid3" style="margin-top:32px;">
     <div class="stat pop" style="--d:2; background:linear-gradient(135deg,#1B2A4A,#2C3E66);"><div class="n">147<small>/147</small></div><p>produits récupérés sur une boutique de test entière (29 pages)</p></div>
     <div class="stat pop" style="--d:3; background:linear-gradient(135deg,#4A6491,#33496F);"><div class="n">5</div><p>appels au LLM pour tout ce site : les sélecteurs appris servent ensuite partout</p></div>
     <div class="stat pop" style="--d:4; background:linear-gradient(135deg,#B08D57,#8A6A3B);"><div class="n">14</div><p>offres vérifiées pour « PS5 Slim » en France, boutiques et comparateurs</p></div>
   </div>
-  <div class="tech rise" style="--d:5">
-    <span>Python</span><span>LangGraph</span><span>Groq · gpt-oss</span><span>BeautifulSoup</span><span>Playwright</span><span>Streamlit</span><span>21 tests automatisés</span>
-  </div>
+  <table class="res rise" style="--d:5">
+    <tr><th>Mission</th><th>Demande</th><th>Résultat mesuré</th></tr>
+    <tr><td><span class="tag sc">Scraper</span></td><td>Laptops, 2 pages</td><td><b>12/12 produits</b> · sélecteurs CSS appris en 1 essai</td></tr>
+    <tr><td><span class="tag sc">Scraper</span></td><td>Laptops, 5 pages</td><td><b>30/30 produits</b> · 3 appels au LLM</td></tr>
+    <tr><td><span class="tag sc">Scraper</span></td><td>Boutique entière, depuis l’accueil</td><td><b>147/147 produits</b> · 29 pages · 5 appels au LLM</td></tr>
+    <tr><td><span class="tag cp">Comparer</span></td><td>« Où acheter une PS5 Slim ? »</td><td><b>14 offres</b> vérifiées, contre 2 avant la lecture des comparateurs</td></tr>
+  </table>
   <aside class="notes" data-title="Résultats" data-time="45 s">
     <p>Quelques résultats mesurés. Sur une boutique de test entière, depuis la page d’accueil : <b>147 produits sur 147</b>, sur 29 pages.</p>
     <p>Avec seulement <b>cinq appels au LLM</b> : l’Extracteur apprend une fois les sélecteurs CSS du site, puis le code les applique partout sans IA.</p>
-    <p>Pour la comparaison de prix, 14 offres vérifiées pour la PS5 Slim en France. Le projet est en Python, avec LangGraph et les modèles gpt-oss de Groq, et compte 21 tests automatisés.</p>
+    <p>Pour la comparaison de prix, 14 offres vérifiées pour la PS5 Slim en France, contre 2 avant que le système apprenne à lire les comparateurs de prix.</p>
+    <p>Le tableau reprend les missions mesurées : 12 produits sur 12 sur deux pages, 30 sur 30 sur cinq pages, et la boutique entière.</p>
   </aside>
 </section>
 
-<!-- 8. Fin -->
+<!-- 9. Fin -->
 <section class="slide dark" style="justify-content:center; align-items:center; text-align:center;">
   <img class="rise" src="data:image/png;base64,{{LOGO}}" alt="Logo de l’ENISo" style="height:90px; background:#fff; border-radius:16px; padding:8px 12px;">
   <h1 class="rise" style="--d:1; font-size:150px; margin-top:30px;">Merci</h1>
