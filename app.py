@@ -1,4 +1,3 @@
-"""Interface web de l'agent.  Lancer avec :  streamlit run app.py"""
 import json
 import os
 
