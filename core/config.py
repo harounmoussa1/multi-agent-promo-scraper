@@ -4,7 +4,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 # Modèle open-source hébergé chez Groq (API compatible OpenAI).
 # Groq ne propose plus Llama 3.3 70B ; gpt-oss-120b est le meilleur modèle
@@ -21,7 +21,7 @@ USER_AGENT = os.getenv("USER_AGENT", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) 
                                      "(KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36")
 REQUEST_DELAY_SECONDS = 1.0   # pause entre deux requêtes sur le même site
 REQUEST_TIMEOUT_SECONDS = 20
-DEFAULT_MAX_PAGES = 10        # nombre max de pages qu'un agent peut visiter
+DEFAULT_MAX_PAGES = 5         # pages max visitées pour scraper un site
 
 # Température recommandée pour gpt-oss (donne de meilleurs appels d'outils que 0)
 TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", "1.0"))
@@ -34,19 +34,14 @@ MAX_OUTPUT_TOKENS = 2500       # réponse max du modèle à chaque tour
 REASONING_EFFORT = os.getenv("LLM_REASONING_EFFORT", "medium")
 MAX_PAGE_CHARS = 5000          # taille d'une partie de page envoyée au modèle (~1 500 tokens)
 MAX_TOTAL_PAGE_CHARS = 40000   # au-delà, la page est tronquée (environ 6 parties)
-MAX_REQUEST_TOKENS = 5000      # au-delà, l'agent oublie plus de vieilles pages
 
-# Dossier de sortie (JSON + CSV)
-OUTPUT_DIR = Path(__file__).parent / "output"
+# Dossier de sortie (JSON + CSV), à la racine du projet
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+OUTPUT_DIR = PROJECT_DIR / "output"
 OUTPUT_DIR.mkdir(exist_ok=True)
 
-# Mode "site entier" (site_graph.py)
-SITE_MAX_PAGES = 200           # pages max par défaut quand on scrape tout un site
-CHECKPOINT_DB = OUTPUT_DIR / "checkpoints.sqlite"  # sauvegarde LangGraph pour reprendre un crawl
-
-# Comparateur de prix (price_search.py)
+# Comparaison de prix
 PRICE_MAX_SITES = 10           # nombre de pages de boutiques visitées par recherche
-PRICE_WORKERS = 5              # pages téléchargées en parallèle (sites différents)
 EXCHANGE_RATES_URL = "https://open.er-api.com/v6/latest/{base}"  # gratuit, sans clé
 # Recherche Google via SerpAPI (clé SERPAPI_API_KEY dans .env, 100 recherches gratuites/mois)
 SERPAPI_URL = "https://serpapi.com/search.json"
@@ -70,11 +65,9 @@ COUNTRIES = {
     "SN": {"name": "🇸🇳 Sénégal", "region": "wt-wt", "query": "prix Sénégal", "currency": "XOF", "tld": "sn"},
 }
 
-# Sites d'entraînement (autorisés pour apprendre le scraping)
-EXAMPLE_SITES = {
-    "Boutique e-commerce - Laptops (HTML statique)": "https://webscraper.io/test-sites/e-commerce/static/computers/laptops",
-    "Boutique e-commerce - Téléphones (HTML statique)": "https://webscraper.io/test-sites/e-commerce/static/phones/touch",
-    "Boutique e-commerce - Tablettes (chargée en JavaScript)": "https://webscraper.io/test-sites/e-commerce/ajax/computers/tablets",
-    "Librairie (books.toscrape.com)": "https://books.toscrape.com/",
-    "Boutique e-commerce - accueil (pour « tout le site »)": "https://webscraper.io/test-sites/e-commerce/static",
-}
+# Système multi-agent (graph/multi_agent_graph.py)
+# L'Orchestrateur et le Contrôleur qualité font des tâches courtes : un modèle plus léger
+# suffit et son quota Groq est séparé de celui du modèle principal.
+LIGHT_MODEL = os.getenv("LLM_LIGHT_MODEL", FALLBACK_MODEL)
+MULTI_MAX_CORRECTIONS = 1      # allers-retours Contrôleur qualité -> Extracteur par page
+MULTI_MAX_RETRIES = 1          # nouvelles stratégies demandées par l'Orchestrateur

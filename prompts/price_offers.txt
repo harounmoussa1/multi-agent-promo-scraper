@@ -1,0 +1,15 @@
+Voici le texte d'une page de boutique en ligne ou de comparateur de prix. Les liens sont au format [texte](url).
+Produit recherché : « {product} »
+
+Liste TOUTES les offres de CE produit visibles dans le texte (pas les accessoires, pas les produits différents).
+Si la page compare plusieurs vendeurs, donne une offre par vendeur, avec son nom dans "site"
+(ex : "Amazon", "Boulanger"), recopié tel qu'il est écrit ; sinon laisse "site" vide.
+Recopie le nom exactement comme il est écrit, et le prix tel qu'affiché converti en nombre
+(ex: "1 169,000 DT" -> 1169, "1 299,99 €" -> 1299.99). url = le lien de l'offre, ou "{url}" si
+c'est la page elle-même. N'invente rien : s'il n'y a aucune offre, renvoie une liste vide.
+
+Réponds UNIQUEMENT avec ce JSON :
+{{"offers": [{{"name": "...", "price": 0, "currency": "EUR", "site": "", "url": "...", "availability": "..."}}]}}
+
+Texte de la page :
+{text}

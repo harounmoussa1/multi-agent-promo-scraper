@@ -1,78 +1,11 @@
-"""Extraction de produits SANS LLM : données JSON-LD (schema.org) et sélecteurs CSS."""
-import html as html_lib
-import json
+"""Extraction SANS LLM avec des sélecteurs CSS (appris une fois par site par l'Extracteur),
+et préparation d'un extrait de HTML court à montrer au LLM pour qu'il les écrive."""
 import re
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup, Comment
 
-from tools import ScrapeSession
-
-# ---------- JSON-LD (schema.org/Product) ----------
-
-
-def _walk(data):
-    """Parcourt récursivement un JSON-LD (listes, @graph, itemListElement...)."""
-    if isinstance(data, list):
-        for x in data:
-            yield from _walk(x)
-    elif isinstance(data, dict):
-        yield data
-        for v in data.values():
-            if isinstance(v, (dict, list)):
-                yield from _walk(v)
-
-
-def _is_product(obj: dict) -> bool:
-    t = obj.get("@type")
-    return "Product" in (t if isinstance(t, list) else [t])
-
-
-def _product_from_schema(obj: dict, page_url: str) -> dict:
-    offers = obj.get("offers") or {}
-    if isinstance(offers, list):
-        offers = offers[0] if offers else {}
-    rating = obj.get("aggregateRating") or {}
-    if not isinstance(rating, dict):
-        rating = {}
-    availability = offers.get("availability")
-    description = obj.get("description")
-    if isinstance(description, str):
-        description = re.sub(r"<[^>]+>", " ", html_lib.unescape(description))
-        description = re.sub(r"\s+", " ", description).strip()[:300] or None
-    category = obj.get("category")
-    url = obj.get("url") or offers.get("url") or page_url
-    return {
-        "name": html_lib.unescape(str(obj.get("name", ""))).strip(),
-        "price": offers.get("price") or offers.get("lowPrice"),
-        "currency": offers.get("priceCurrency"),
-        "rating": rating.get("ratingValue"),
-        "reviews_count": rating.get("reviewCount") or rating.get("ratingCount"),
-        "category": category if isinstance(category, str) else None,
-        "description": description if isinstance(description, str) else None,
-        "availability": str(availability).rsplit("/", 1)[-1] if availability else None,
-        "url": urljoin(page_url, url) if isinstance(url, str) else page_url,
-    }
-
-
-def extract_jsonld(html: str, page_url: str) -> list[dict]:
-    """Produits décrits dans les balises <script type="application/ld+json"> de la page.
-    Ces données sont écrites par le site pour Google : fiables et gratuites."""
-    soup = BeautifulSoup(html, "html.parser")
-    products = {}
-    for script in soup.find_all("script", type="application/ld+json"):
-        try:
-            data = json.loads(script.string or script.get_text() or "null", strict=False)
-        except json.JSONDecodeError:
-            continue
-        for obj in _walk(data):
-            if _is_product(obj) and obj.get("name"):
-                p = _product_from_schema(obj, page_url)
-                products.setdefault(p["url"] if p["url"] != page_url else p["name"], p)
-    return list(products.values())
-
-
-# ---------- Sélecteurs CSS appris par le LLM ----------
+from models.product import PRICE_RE
 
 _WORD_NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
                  "un": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5}
@@ -178,6 +111,6 @@ def compact_html(html: str, max_chars: int = 7000) -> str:
         if len(s) > 80:
             s.replace_with(s[:80] + "…")
     body = re.sub(r"\s+", " ", str(soup.body or soup))
-    m = ScrapeSession._PRICE_RE.search(body)
+    m = PRICE_RE.search(body)
     start = max(0, m.start() - 2500) if m else 0
     return body[start:start + max_chars]

@@ -1,0 +1,9 @@
+Tu écris un scraper. On te donne un extrait du HTML d'une page qui liste des produits.
+Donne des sélecteurs CSS (syntaxe de BeautifulSoup .select) :
+- card : l'élément qui contient UN produit (il se répète pour chaque produit) ;
+- link : dans la carte, le lien <a> vers la fiche du produit (son texte ou son attribut title = le nom) ;
+- price : dans la carte, l'élément qui contient le prix affiché ;
+- rating, reviews, description, availability : facultatifs, dans la carte.
+Pour lire un attribut au lieu du texte, écris "sélecteur@attribut"
+(ex : "p[data-rating]@data-rating", "p.star-rating@class").
+Réponds uniquement en appelant l'outil report_selectors.

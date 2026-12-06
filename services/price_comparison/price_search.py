@@ -1,36 +1,27 @@
-"""Comparateur de prix : l'utilisateur donne un produit, on trouve les boutiques qui le
-vendent et on classe les offres du moins cher au plus cher, dans la devise choisie.
+"""Outils du comparateur de prix, utilisés par les agents :
+recherche des boutiques (Navigateur), lecture des offres par le LLM (Extracteur),
+pertinence, devises et classement (Contrôleur qualité).
 
-    produit ─▶ recherche web (DuckDuckGo, filtrée par pays)
-            ─▶ visite des pages de boutiques (en parallèle, robots.txt respecté)
-            ─▶ extraction du prix : JSON-LD ─▶ balises meta/microdata ─▶ LLM en dernier recours
+    produit ─▶ recherche web (Google via SerpAPI + moteurs gratuits, filtrée par pays)
+            ─▶ extraction du prix : JSON-LD ─▶ balises meta/microdata ─▶ LLM
             ─▶ filtre de pertinence (bon produit, pas un accessoire)
             ─▶ conversion de devise ─▶ classement
 """
 import json
 import os
 import re
-import statistics
-import time
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass, field
 from functools import lru_cache
-from pathlib import Path
-from typing import Callable
 from urllib.parse import urlparse
 
-import openai
 import requests
-from bs4 import BeautifulSoup
 from openai import OpenAI
 from pydantic import ValidationError
 
-import config
-from agent import _export, describe_api_error
-from extractors import detect_currency, extract_jsonld
-from schemas import Product, _to_number
-from tools import ScrapeSession
+import prompts
+from core import config
+from core.logging import EventCallback
+from models.product import PRICE_RE, Product, _to_number
 
 # Sites qui ne vendent rien (encyclopédies, réseaux sociaux, vidéos, forums...)
 EXCLUDED_DOMAINS = (
@@ -51,22 +42,13 @@ ACCESSORY_WORDS = {
 USED_WORDS = ("reconditionn", "refurb", "occasion", "seconde main", "used", "utilise", "comme neuf",
               "grade a", "recherche")
 # Sites d'annonces entre particuliers ou de reconditionné : leurs offres ne sont pas du neuf
-SECOND_HAND_SITES = ("leboncoin", "vinted", "back market", "backmarket", "certideal", "ebay",
+SECOND_HAND_SITES = ("leboncoin", "vinted", "back market", "backmarket", "certideal", "ebay", "rebuy",
                      "marketplace", "tayara", "avito", "ouedkniss")
 STOPWORDS = {"de", "du", "des", "la", "le", "les", "pour", "avec", "et", "the", "for", "with", "and"}
 # Articles (guides d'achat, tests, actualités) : ils citent des prix mais ne vendent rien
 _ARTICLE_RE = re.compile(r"/(blog|guides?|news|actualites?|articles?|magazine|forum|avis|tests?|comparatif)s?/", re.I)
 _KNOWN_TLDS = {c["tld"] for c in config.COUNTRIES.values() if c["tld"]}
-
-
-@dataclass
-class PriceResult:
-    offers: list[dict]                 # triées : la moins chère d'abord
-    pages: list[tuple[str, str]]       # (url, ce qui s'est passé)
-    currency: str
-    json_path: Path | None = None
-    csv_path: Path | None = None
-    errors: list[str] = field(default_factory=list)
+MAX_OFFERS_PER_PAGE = 10  # un comparateur liste souvent une offre par vendeur
 
 
 # ---------- 1. Recherche des boutiques ----------
@@ -122,16 +104,20 @@ def google_search(query: str, country: str = "") -> list[dict]:
     return [{"href": x.get("link"), "title": x.get("title")} for x in data.get("organic_results", [])]
 
 
-def search_shops(product: str, country: str = "", max_sites: int = config.PRICE_MAX_SITES,
-                 use_google: bool = True, on_event: Callable[[str, str], None] | None = None
-                 ) -> list[str]:
-    """URLs de pages de boutiques qui parlent du produit (une seule page par site).
-    Google (si clé SerpAPI) d'abord, puis des moteurs gratuits pour compléter."""
+def search_candidates(product: str, country: str = "", max_sites: int = config.PRICE_MAX_SITES,
+                      use_google: bool = True, on_event: EventCallback | None = None,
+                      exclude_sites: set[str] = frozenset(), attempt: int = 0) -> list[dict]:
+    """Pages de boutiques qui parlent du produit (une seule page par site) : [{"url", "title"}].
+    Google (si clé SerpAPI) d'abord, puis des moteurs gratuits pour compléter.
+    attempt > 0 : nouvelle tentative, avec d'autres formulations (sinon mêmes résultats)."""
     cfg = config.COUNTRIES.get(country, config.COUNTRIES[""])
-    urls: dict[str, str] = {}  # site -> url
+    found: dict[str, dict] = {}  # site -> {"url", "title"}
     # Chaque requête ne renvoie qu'une dizaine de liens : on varie pour trouver plus de boutiques
     queries = [f"{product} {cfg['query']}", f"{product} acheter", f"{product} pas cher",
-               f"{product} meilleur prix", f"{product} en stock livraison"]
+               f"{product} meilleur prix", f"{product} en stock livraison",
+               f"acheter {product} neuf boutique en ligne", f"{product} comparateur de prix"]
+    shift = (attempt * 2) % len(queries)
+    queries = queries[shift:] + queries[:shift]
     searches: list[tuple[str, str]] = []  # (requête, moteur)
     if use_google and os.getenv("SERPAPI_API_KEY"):
         searches.append((queries[0], "google"))  # 1 seul crédit SerpAPI par recherche
@@ -151,90 +137,29 @@ def search_shops(product: str, country: str = "", max_sites: int = config.PRICE_
         for r in results:
             url = r.get("href") or ""
             site = _site(url)
-            if not url.startswith("http") or site in urls:
+            if not url.startswith("http") or site in found or site in exclude_sites:
                 continue
             if any(d in site for d in EXCLUDED_DOMAINS) or _ARTICLE_RE.search(urlparse(url).path):
                 continue
             # Pays choisi : on écarte les boutiques d'un AUTRE pays (.tn quand on cherche en France)
             if cfg["tld"] and _tld(url) in _KNOWN_TLDS and _tld(url) != cfg["tld"]:
                 continue
-            urls[site] = re.sub(r"[?&]srsltid=[^&]*$", "", url)  # paramètre de suivi Google
-        if len(urls) >= max_sites:
+            found[site] = {"url": re.sub(r"[?&]srsltid=[^&]*$", "", url),  # suivi Google
+                           "title": (r.get("title") or "").strip()}
+        if len(found) >= max_sites:
             break
-    found = list(urls.values())
+    out = list(found.values())
     if cfg["tld"]:  # les boutiques du pays (.tn, .fr...) en premier
-        found.sort(key=lambda u: _tld(u) != cfg["tld"])
-    return found[:max_sites]
+        out.sort(key=lambda c: _tld(c["url"]) != cfg["tld"])
+    return out[:max_sites]
 
 
-# ---------- 2. Extraction des prix d'une page ----------
+# ---------- 2. Extraction par le LLM (pages sans données structurées) ----------
 
-def extract_meta(html: str, page_url: str) -> list[dict]:
-    """Prix d'une fiche produit lu dans les balises meta (Open Graph) ou microdata
-    (itemprop="price"), quand la page n'a pas de JSON-LD."""
-    soup = BeautifulSoup(html, "html.parser")
-
-    def read(*selectors):
-        for sel in selectors:
-            el = soup.select_one(sel)
-            if el is not None:
-                value = el.get("content") or el.get_text(" ", strip=True)
-                if value:
-                    return value.strip()
-        return None
-
-    price = read('meta[property="product:price:amount"]', 'meta[property="og:price:amount"]',
-                 '[itemprop="price"]')
-    name = read('h1[itemprop="name"]', '[itemprop="name"]', 'meta[property="og:title"]', "h1")
-    if not price or not name:
-        return []
-    currency = read('meta[property="product:price:currency"]', 'meta[property="og:price:currency"]',
-                    '[itemprop="priceCurrency"]')
-    availability = read('[itemprop="availability"]', 'meta[property="product:availability"]')
-    return [{"name": name, "price": price, "currency": currency or detect_currency(price),
-             "availability": availability.rsplit("/", 1)[-1] if availability else None,
-             "url": page_url}]
+LLM_PROMPT = prompts.load("price_offers")
 
 
-def _check_page(url: str, use_browser: bool, respect_robots: bool) -> dict:
-    """Télécharge une page et extrait ses offres sans LLM. Tourne dans un thread."""
-    session = ScrapeSession(max_pages=1, keep_history=False)
-    page = {"url": url, "offers": [], "text": "", "status": ""}
-    if respect_robots and not session._allowed_by_robots(url):
-        page["status"] = "⛔ interdit par robots.txt"
-        return page
-    if err := session.load_page(url, use_browser=use_browser):
-        code = re.search(r"\b([45]\d\d) (?:Client|Server) Error", err)
-        page["status"] = (f"❌ le site refuse les robots (erreur {code.group(1)})" if code
-                          else "❌ " + err.replace("Erreur lors du téléchargement : ", "")[:100])
-        return page
-    html = session.last_html
-    page["text"] = session._page_texts[-1] if session._page_texts else ""
-    for source, extractor in (("JSON-LD", extract_jsonld), ("meta", extract_meta)):
-        offers = extractor(html, url)
-        if any(o.get("price") not in (None, "") for o in offers):
-            for o in offers:
-                o["source"] = source
-            page["offers"] = offers
-            break
-    return page
-
-
-# ---------- 3. Extraction par le LLM (pages sans données structurées) ----------
-
-LLM_PROMPT = """Voici le texte d'une page de boutique en ligne. Les liens sont au format [texte](url).
-Produit recherché : « {product} »
-
-Liste les offres de CE produit visibles dans le texte (pas les accessoires, pas les produits différents).
-Recopie le nom exactement comme il est écrit, et le prix tel qu'affiché converti en nombre
-(ex: "1 169,000 DT" -> 1169, "1 299,99 €" -> 1299.99). url = le lien du produit, ou "{url}" si
-c'est la page elle-même. N'invente rien : s'il n'y a aucune offre, renvoie une liste vide.
-
-Réponds UNIQUEMENT avec ce JSON :
-{{"offers": [{{"name": "...", "price": 0, "currency": "EUR", "url": "...", "availability": "..."}}]}}
-
-Texte de la page :
-{text}"""
+_OFFER_RE = re.compile(r"\{[^{}]*\}")
 
 
 def _llm_offers(client: OpenAI, model: str, product: str, page: dict) -> list[dict]:
@@ -244,34 +169,44 @@ def _llm_offers(client: OpenAI, model: str, product: str, page: dict) -> list[di
         messages=[{"role": "user", "content": LLM_PROMPT.format(
             product=product, url=page["url"], text=text)}],
         temperature=0.2,
-        max_tokens=1500,
+        max_tokens=config.MAX_OUTPUT_TOKENS,  # un comparateur peut lister beaucoup d'offres
         reasoning_effort="low",
     )
     content = response.choices[0].message.content or ""
     start, end = content.find("{"), content.rfind("}")
     try:
         data = json.loads(content[start:end + 1]) if start >= 0 else {}
+        offers = data.get("offers") if isinstance(data, dict) else None
     except json.JSONDecodeError:
-        return []
-    offers = data.get("offers") if isinstance(data, dict) else None
+        offers = None
     if not isinstance(offers, list):
-        return []
+        # réponse coupée : on garde les offres complètes
+        offers = []
+        for m in _OFFER_RE.finditer(content):
+            try:
+                offers.append(json.loads(m.group()))
+            except json.JSONDecodeError:
+                continue
     # Garde-fou anti-hallucination : le nom ET le prix doivent être écrits sur la page
-    page_prices = {n for m in ScrapeSession._PRICE_RE.finditer(text)
+    # (nom comparé sans tenir compte des majuscules, accents et espaces)
+    page_prices = {n for m in PRICE_RE.finditer(text)
                    if (n := _to_number(m.group())) is not None}
+    norm_text = _norm(text)
     kept = []
     for o in offers:
-        if not isinstance(o, dict) or not o.get("name") or o["name"] not in text:
+        if not isinstance(o, dict) or not o.get("name") or _norm(str(o["name"])) not in norm_text:
             continue
         price = _to_number(o.get("price"))
         if price is None or not any(abs(price - k) <= 0.01 for k in page_prices):
             continue
+        seller = str(o.get("site") or "").strip()
+        o["site"] = seller if seller and _norm(seller) in norm_text else None  # vendeur réellement cité
         o["source"] = "LLM"
         kept.append(o)
     return kept
 
 
-# ---------- 4. Pertinence, devises, classement ----------
+# ---------- 3. Pertinence, devises, classement ----------
 
 # Mots écrits de plusieurs façons : « PlayStation 5 » = « PS5 », « 128GB » = « 128 Go »
 ALIASES = {"playstation": "ps", "gb": "go", "tb": "to", "gigaoctets": "go"}
@@ -357,9 +292,9 @@ def _finalize(raw: list[dict], page_url: str, product: str, country: str,
             "source": o.get("source"),
             "url": p.url or page_url,
         })
-    # Une page de liste peut contenir beaucoup de variantes : on garde les 5 moins chères
+    # Une page de liste peut contenir beaucoup de variantes : on garde les moins chères
     offers.sort(key=lambda x: (x[f"prix ({currency})"] is None, x[f"prix ({currency})"] or 0))
-    return offers[:5]
+    return offers[:MAX_OFFERS_PER_PAGE]
 
 
 # Disponibilité (JSON-LD schema.org ou texte du site) : en stock < inconnue < bientôt < rupture
@@ -389,119 +324,3 @@ def _sort_key(currency: str):
         price = o[f"prix ({currency})"]
         return (stock_level(o.get("disponibilité")), price is None, price or 0)
     return key
-
-
-# ---------- Lancement ----------
-
-def run_price_search(
-    product: str,
-    country: str = "",
-    currency: str = "EUR",
-    max_sites: int = config.PRICE_MAX_SITES,
-    use_llm: bool = True,
-    use_browser: bool = True,
-    new_only: bool = False,
-    respect_robots: bool = False,
-    use_google: bool = True,
-    on_event: Callable[[str, str], None] = lambda kind, text: print(f"[{kind}] {text}"),
-) -> PriceResult:
-    """Cherche le produit sur le web et renvoie les offres classées par prix.
-    on_event(kind, text) reçoit l'avancement (kind = "tool", "text" ou "warning")."""
-    result = PriceResult(offers=[], pages=[], currency=currency)
-    product = product.strip()
-    if not product:
-        result.errors.append("Indique le produit à chercher.")
-        return result
-
-    on_event("tool", f"recherche web → « {product} » ({config.COUNTRIES[country]['name']})")
-    try:
-        urls = search_shops(product, country, max_sites, use_google, on_event)
-    except Exception as e:  # ddgs lève ses propres erreurs (quota, réseau)
-        result.errors.append(f"La recherche web a échoué : {e}")
-        return result
-    if not urls:
-        result.errors.append("Aucune boutique trouvée pour ce produit.")
-        return result
-    on_event("text", f"{len(urls)} pages de boutiques trouvées : "
-                     + ", ".join(_site(u) for u in urls))
-
-    try:
-        rates = get_rates(currency)
-    except (requests.RequestException, KeyError, ValueError) as e:
-        rates = {}
-        on_event("warning", f"Taux de change indisponibles ({e}) : seuls les prix déjà en "
-                            f"{currency} seront comparés.")
-
-    # Pages téléchargées en parallèle (une par site : la politesse par site est respectée)
-    pages = []
-    with ThreadPoolExecutor(max_workers=config.PRICE_WORKERS) as pool:
-        futures = [pool.submit(_check_page, u, use_browser, respect_robots) for u in urls]
-        for f in as_completed(futures):
-            page = f.result()
-            pages.append(page)
-            if page["status"]:
-                on_event("warning", f"{_site(page['url'])} : {page['status']}")
-            else:
-                on_event("tool", f"lecture → {page['url']}")
-
-    # LLM en dernier recours, page par page (quota Groq limité)
-    llm_pages = [p for p in pages if not p["status"] and not p["offers"] and p["text"]]
-    if use_llm and llm_pages and os.getenv("GROQ_API_KEY"):
-        client = OpenAI(api_key=os.getenv("GROQ_API_KEY"), base_url=config.GROQ_BASE_URL,
-                        max_retries=2)
-        model = config.MODEL
-        for page in llm_pages:
-            if not ScrapeSession._PRICE_RE.search(page["text"]):
-                continue  # aucun prix sur la page : inutile de demander au LLM
-            on_event("tool", f"extraction LLM → {_site(page['url'])}")
-            for attempt in range(3):
-                try:
-                    page["offers"] = _llm_offers(client, model, product, page)
-                    break
-                except openai.RateLimitError as e:
-                    if "per day" in str(e) and model != config.FALLBACK_MODEL:
-                        model = config.FALLBACK_MODEL
-                        on_event("warning", f"Quota du jour épuisé : passage au modèle {model}.")
-                    elif attempt < 2:
-                        on_event("warning", "Quota Groq atteint : pause de 30 s...")
-                        time.sleep(30)
-                    else:
-                        on_event("warning", describe_api_error(e, model))
-                except (openai.APIStatusError, openai.APIConnectionError) as e:
-                    on_event("warning", describe_api_error(e, model))
-                    break
-
-    offers = []
-    for page in pages:
-        found = _finalize(page["offers"], page["url"], product, country, currency, rates,
-                          new_only)
-        offers += found
-        if page["status"]:
-            status = page["status"]
-        elif found:
-            status = f"✅ {len(found)} offre(s) ({found[0]['source']})"
-        elif page["offers"]:
-            status = "➖ aucune offre retenue (autre produit, accessoire ou autre pays)"
-        else:
-            status = "➖ aucun prix trouvé"
-        result.pages.append((page["url"], status))
-
-    # Prix anormalement bas (accessoire, prix « à partir de », mensualité) : écartés
-    prices = [o[f"prix ({currency})"] for o in offers if o[f"prix ({currency})"]]
-    if len(prices) >= 3:
-        floor = statistics.median(prices) * 0.35
-        dropped = [o for o in offers if (o[f"prix ({currency})"] or floor) < floor]
-        if dropped:
-            on_event("warning", f"{len(dropped)} offre(s) écartée(s) : prix trop bas pour être "
-                                "le même produit (accessoire, mensualité...).")
-            offers = [o for o in offers if o not in dropped]
-
-    offers.sort(key=_sort_key(currency))
-    result.offers = offers
-    if offers:
-        slug = re.sub(r"[^a-z0-9]+", "_", _norm(product))[:40] or "produit"
-        result.json_path, result.csv_path = _export(offers, f"prix_{slug}")
-    else:
-        result.errors.append("Aucun prix trouvé pour ce produit sur les pages visitées. "
-                             "Essaie un nom plus précis, un autre pays ou plus de sites.")
-    return result

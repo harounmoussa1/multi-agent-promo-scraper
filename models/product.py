@@ -1,8 +1,14 @@
-"""Format des données extraites par l'agent."""
+"""Format des données extraites : modèle Product, conversion des prix et motif des prix affichés."""
 import re
 from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
+
+# Prix du type "$1,099.99", "£51.77", "12,50 €" ou "1 169,000 DT"
+# (espace simple entre les chiffres, jamais de retour à la ligne)
+_NUM = r"\d{1,3}(?:[ ,.]\d{3})+(?:[.,]\d{1,3})?|\d+(?:[.,]\d{1,3})?"
+_CUR = r"(?:€|\$|£|DT|TND|DA|DZD|MAD|DH|EUR|USD|GBP|CHF|FCFA|XOF)(?![A-Za-z])"
+PRICE_RE = re.compile(rf"[$€£] ?(?:{_NUM})|(?:{_NUM}) ?{_CUR}")
 
 
 def _to_number(value):
@@ -57,7 +63,7 @@ class Product(BaseModel):
         return int(n) if n is not None else None
 
 
-# Schéma JSON simple de l'outil save_products (format "function calling" OpenAI/Groq)
+# Schéma JSON d'un produit dans les réponses du LLM (format « function calling » OpenAI/Groq)
 PRODUCT_JSON_SCHEMA = {
     "type": "object",
     "properties": {

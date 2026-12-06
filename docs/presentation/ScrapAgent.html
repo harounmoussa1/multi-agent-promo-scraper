@@ -1,0 +1,792 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScrapAgent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+  :root {
+    --paper: #F8F7FC; --paper2: #EFECF8; --card: #FFFFFF; --line: #DDD7EC;
+    --ink: #17122E; --ink2: #3B3456; --dim: #776F8F;
+    --navy: #2E1F66; --blue: #7C3AED; --sky: #C4B5FD; --indigo: #4F46E5;
+    --pass: #16A34A; --pass2: #DCFCE7; --fail: #DC2626; --fail2: #FEE2E2; --warn: #D97706; --warn2: #FEF3C7;
+    --head: "Space Grotesk", Georgia, sans-serif; --text: "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #E6E2F2; color: var(--ink); font-family: var(--text); overflow: hidden; }
+  .stage { position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; transform: translate(-50%, -50%) scale(var(--s, 1));
+           box-shadow: 0 30px 80px rgba(23,18,46, .18); }
+  .slide { position: absolute; inset: 0; padding: 72px 100px 70px; display: flex; flex-direction: column; gap: 22px;
+           background: var(--paper); opacity: 0; visibility: hidden; transform: scale(.985);
+           transition: opacity .5s ease, transform .6s ease, visibility .5s; overflow: hidden; }
+  .slide.active { opacity: 1; visibility: visible; transform: none; }
+  /* motif : quadrillage discret dans le coin */
+  .slide::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .9;
+    background-image: linear-gradient(#E4DFF1 1.2px, transparent 1.2px), linear-gradient(90deg, #E4DFF1 1.2px, transparent 1.2px);
+    background-size: 40px 40px;
+    -webkit-mask-image: radial-gradient(900px 600px at 100% 0%, #000 0%, transparent 70%);
+            mask-image: radial-gradient(900px 600px at 100% 0%, #000 0%, transparent 70%); }
+  .slide > * { position: relative; }
+  .slide.dark { background: #17122E; color: #F8F7FC; }
+  .slide.dark::before { opacity: .08; -webkit-mask-image: none; mask-image: none; }
+
+  h1 { font-family: var(--head); font-size: 140px; font-weight: 700; line-height: .95; margin: 0; letter-spacing: -5px; }
+  h2 { font-family: var(--head); font-size: 58px; font-weight: 700; line-height: 1.06; margin: 0; letter-spacing: -1.5px; }
+  .kicker { display: inline-flex; align-items: center; gap: 12px; font-family: var(--mono); font-size: 18px; letter-spacing: 2px;
+            text-transform: uppercase; color: var(--blue); margin: 0; }
+  .kicker::before { content: "✓"; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px;
+                    background: var(--pass); color: #fff; font-size: 14px; letter-spacing: 0; }
+  .slide.dark .kicker { color: var(--sky); }
+  .hl { background: linear-gradient(transparent 60%, #DDD6FE 60%); padding: 0 .08em; }
+  .hl.g { background: linear-gradient(transparent 60%, #BBF7D0 60%); }
+  .hl.r { background: linear-gradient(transparent 60%, #FECACA 60%); }
+  .slide.dark .hl { background: none; color: #C4B5FD; }
+  .lead { font-size: 28px; line-height: 1.45; color: var(--ink2); margin: 0; max-width: 1180px; }
+  .text { font-size: 22px; line-height: 1.5; color: var(--ink2); margin: 0; }
+  .small { font-size: 19px; line-height: 1.45; color: var(--dim); margin: 0; }
+  .mono { font-family: var(--mono); }
+  .row { display: flex; gap: 28px; }
+  .grow { flex: 1; }
+  svg text { font-family: var(--text); }
+
+  .card { background: var(--card); border: 1.5px solid var(--line); border-radius: 22px; padding: 22px 24px; box-shadow: 0 8px 24px rgba(46,31,102, .06); }
+  .slide.dark .card { background: #251C48; border-color: #3A2C6E; box-shadow: none; }
+  .num { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; font: 700 18px var(--mono);
+         color: #fff; background: var(--navy); flex: none; }
+  .slide.dark .num { background: var(--pass); }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+  .step { display: flex; gap: 14px; align-items: flex-start; }
+  .pill { display: inline-flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 500; padding: 8px 16px; border-radius: 999px;
+          background: var(--card); border: 1.5px solid var(--line); color: var(--ink2); }
+  .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex: none; }
+  .tag { display: inline-block; font: 700 14px var(--mono); padding: 4px 10px; border-radius: 8px; letter-spacing: .5px; }
+  .tag.pass { background: var(--pass2); color: #15803D; } .tag.fail { background: var(--fail2); color: #B91C1C; }
+  .tag.warn { background: var(--warn2); color: #B45309; } .tag.blue { background: #EDE9FE; color: #6D28D9; }
+  code, .code { font-family: var(--mono); }
+
+  /* animations rejouees a chaque arrivee */
+  .slide.active .up { animation: up .7s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--d, 0) * 110ms); }
+  @keyframes up { from { opacity: 0; transform: translateY(24px); } }
+  .slide.active .pop { animation: pop .6s cubic-bezier(.2,.9,.3,1.35) both; animation-delay: calc(var(--d, 0) * 110ms); }
+  @keyframes pop { from { opacity: 0; transform: scale(.8); } }
+  .draw { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .slide.active .draw { animation: draw 1.4s ease forwards; animation-delay: calc(var(--d, 0) * 200ms); }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  .slide.active .fade { animation: fade .6s ease both; animation-delay: calc(var(--d, 0) * 200ms); }
+  @keyframes fade { from { opacity: 0; } }
+  .bar-fill { height: 100%; width: 0; border-radius: 9px; }
+  .slide.active .bar-fill { animation: growbar 1.2s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: calc(.4s + var(--d, 0) * 120ms); }
+  @keyframes growbar { to { width: var(--w); } }
+
+  /* couverture : un lanceur de tests qui tourne */
+  .runner { position: absolute; right: 80px; top: 120px; width: 600px; border-radius: 22px; background: #17122E; color: #E2DCF5;
+            box-shadow: 0 30px 60px rgba(23,18,46, .25); overflow: hidden; font-family: var(--mono); }
+  .runner .top { display: flex; gap: 8px; padding: 16px 18px; background: #251C48; align-items: center; font-size: 15px; color: #A698D4; }
+  .runner .top i { width: 12px; height: 12px; border-radius: 50%; background: #2B4A75; display: inline-block; }
+  .runner .lines { padding: 18px 22px 22px; display: flex; flex-direction: column; gap: 10px; font-size: 17px; }
+  .runner .ln { display: flex; gap: 12px; align-items: center; opacity: 0; }
+  .slide.active .runner .ln { animation: show .4s ease forwards; animation-delay: calc(.6s + var(--d, 0) * 380ms); }
+  @keyframes show { to { opacity: 1; } }
+  .runner .ok { color: #4ADE80; } .runner .ko { color: #F87171; } .runner .mut { color: #C4B5FD; }
+  .runner .ln.verdict { display: block; line-height: 1.5; }
+  .runner .verdict { margin-top: 8px; padding: 12px 14px; border-radius: 12px; background: #1F1430; border: 1.5px solid #7F1D1D; color: #FCA5A5; }
+  .runner .verdict b { color: #fff; }
+
+
+  /* couverture : halo, tampon "bug trouve", titre en degrade */
+  .glow { position: absolute; right: -120px; top: -80px; width: 1000px; height: 900px; pointer-events: none;
+          background: radial-gradient(closest-side, rgba(124,58,237,.22), rgba(22,163,74,.10) 55%, transparent 75%); }
+  .grad { background: linear-gradient(90deg, #7C3AED, #16A34A); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tagline { font: 700 44px/1.12 var(--head); letter-spacing: -1px; margin: 0; color: var(--ink); max-width: 760px; }
+  .stamp { position: absolute; right: 110px; top: 520px; transform: rotate(-8deg); padding: 14px 26px; border: 4px solid var(--fail);
+           border-radius: 14px; color: var(--fail); font: 700 30px var(--mono); letter-spacing: 3px; background: rgba(254,226,226,.85); opacity: 0; }
+  .slide.active .stamp { animation: stamp .5s cubic-bezier(.2,.9,.3,1.4) forwards; }
+  @keyframes stamp { from { opacity: 0; transform: rotate(-8deg) scale(1.8); } to { opacity: 1; transform: rotate(-8deg) scale(1); } }
+
+
+  /* couverture professionnelle */
+  .feat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 34px; }
+  .feat .card { display: flex; gap: 16px; align-items: center; padding: 18px 22px; }
+  .feat .ic { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; flex: none; }
+  .feat .ic svg { width: 26px; height: 26px; }
+  .feat b { display: block; font: 700 22px var(--head); }
+  .feat span { font-size: 17px; color: var(--dim); line-height: 1.35; }
+
+
+  /* couverture en deux panneaux */
+  .cover2 { padding: 0 !important; flex-direction: row !important; gap: 0 !important; }
+  .cover2::before { display: none; }
+  .cover2 .left { width: 52%; height: 100%; background: #17122E; color: #F8F7FC; padding: 70px 80px; display: flex; flex-direction: column;
+                  position: relative; overflow: hidden; }
+  .cover2 .left::after { content: ""; position: absolute; right: -200px; bottom: -260px; width: 900px; height: 900px; border-radius: 50%;
+                         background: radial-gradient(closest-side, rgba(124,58,237,.45), transparent); pointer-events: none; }
+  .cover2 .left::before { content: ""; position: absolute; inset: 0; opacity: .07; pointer-events: none;
+    background-image: linear-gradient(#FFF 1px, transparent 1px), linear-gradient(90deg, #FFF 1px, transparent 1px); background-size: 40px 40px; }
+  .cover2 .left > * { position: relative; z-index: 1; }
+  .cover2 .logo { display: flex; align-items: center; gap: 16px; }
+  .cover2 .logo img { height: 78px; background: #fff; border-radius: 14px; padding: 6px 10px; }
+  .cover2 .logo b { display: block; font: 700 19px var(--head); }
+  .cover2 .logo span { font-size: 15px; color: #B9AEDD; }
+  .cover2 .title { font: 700 170px/0.9 var(--head); letter-spacing: -6px; margin: auto 0 0; }
+  .cover2 .title span { background: linear-gradient(90deg, #C4B5FD, #FBBF24); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .cover2 .sub { font: 500 30px/1.35 var(--text); color: #D9D2F0; margin: 22px 0 0; max-width: 640px; }
+  .cover2 .sub b { color: #fff; }
+  .cover2 .meta { margin-top: auto; display: flex; gap: 12px; flex-wrap: wrap; }
+  .cover2 .meta span { font: 600 14px var(--mono); letter-spacing: 1.5px; text-transform: uppercase; color: #B9AEDD;
+                       border: 1.5px solid #3A2C6E; border-radius: 999px; padding: 8px 14px; }
+  .cover2 .right { flex: 1; padding: 80px 70px; display: flex; flex-direction: column; justify-content: center; gap: 0; position: relative; }
+  .cover2 .right h3 { margin: 0 0 26px; font: 600 16px var(--mono); letter-spacing: 2.5px; text-transform: uppercase; color: var(--blue); }
+  .chain { display: flex; flex-direction: column; gap: 0; }
+  .node { display: flex; gap: 20px; align-items: center; background: #fff; border: 1.5px solid var(--line); border-radius: 18px;
+          padding: 18px 22px; box-shadow: 0 10px 26px rgba(46,31,102,.07); }
+  .node .ic { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; flex: none; font: 700 24px var(--mono); }
+  .node b { display: block; font: 700 24px var(--head); color: var(--ink); }
+  .node span { font-size: 17px; color: var(--dim); }
+  .node code { font-size: 16px; color: var(--ink2); }
+  .link { width: 3px; height: 30px; margin-left: 49px; background: linear-gradient(var(--line), var(--line)); position: relative; overflow: hidden; }
+  .link::after { content: ""; position: absolute; left: 0; right: 0; top: -100%; height: 100%; background: var(--blue); }
+  .slide.active .link::after { animation: flow 1.6s ease-in-out infinite; animation-delay: calc(var(--d,0) * 200ms); }
+  @keyframes flow { to { top: 100%; } }
+  .node.bug { border: 2px solid #FCA5A5; background: #FEF2F2; }
+
+  /* grilles */
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+  .grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 18px; }
+  .mod { display: flex; flex-direction: column; gap: 12px; padding: 26px 22px; }
+  .mod .ic { width: 58px; height: 58px; border-radius: 16px; display: grid; place-items: center; }
+  .mod .ic svg { width: 30px; height: 30px; }
+  .mod b { font-family: var(--head); font-size: 27px; line-height: 1.1; }
+  .mod span { font-size: 20px; line-height: 1.4; color: var(--ink2); }
+  .problem .big { font-family: var(--head); font-size: 76px; font-weight: 700; line-height: 1; letter-spacing: -2px; }
+
+  /* comparaison oracle */
+  .javadoc { font-family: var(--mono); font-size: 21px; line-height: 1.5; color: #5B4D86; background: #F3F0FB; border-left: 5px solid var(--blue);
+             border-radius: 12px; padding: 16px 22px; }
+  .codebox { font-family: var(--mono); font-size: 20px; line-height: 1.55; background: #17122E; color: #E2DCF5; border-radius: 16px; padding: 18px 22px; }
+  .codebox .c { color: #A698D4; } .codebox .k { color: #C4B5FD; } .codebox .n { color: #FDE68A; } .codebox .bad { color: #FCA5A5; } .codebox .good { color: #86EFAC; }
+  .vs { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+  .vs .card { display: flex; flex-direction: column; gap: 14px; }
+  .vs h3 { margin: 0; font: 700 26px var(--head); }
+
+  /* agents */
+  .agents { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .agent { display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; }
+  .agent b { font: 700 22px var(--head); }
+  .agent span { font-size: 18px; line-height: 1.35; color: var(--ink2); }
+  .agent .who { font: 600 13px var(--mono); letter-spacing: 1.5px; text-transform: uppercase; }
+
+  /* statistiques */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+  .stat .n { font-family: var(--head); font-size: 84px; font-weight: 700; line-height: 1; letter-spacing: -2px; }
+  .stat .l { font-size: 20px; color: var(--ink2); margin-top: 6px; }
+  .bars { display: flex; flex-direction: column; gap: 14px; }
+  .brow { display: grid; grid-template-columns: 330px 1fr 120px; gap: 16px; align-items: center; font-size: 20px; }
+  .btrack { height: 30px; background: var(--paper2); border-radius: 9px; overflow: hidden; }
+  .brow .v { font: 700 20px var(--mono); }
+
+  table.t { border-collapse: collapse; width: 100%; font-size: 20px; }
+  table.t th { text-align: left; font: 600 15px var(--mono); letter-spacing: 1.5px; text-transform: uppercase; color: var(--dim);
+               padding: 10px 14px; border-bottom: 2px solid var(--line); }
+  table.t td { padding: 11px 14px; border-bottom: 1px solid var(--line); color: var(--ink2); }
+  table.t td b { color: var(--ink); }
+
+  /* navigation */
+  .bar { position: fixed; left: 0; bottom: 0; height: 5px; background: linear-gradient(90deg, var(--pass), var(--blue)); transition: width .4s ease; z-index: 5; }
+  .count { position: fixed; right: 18px; bottom: 14px; z-index: 5; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 14px;
+           font: 700 14px var(--mono); color: #fff; background: var(--navy); }
+  /* notes de l'orateur (touche N) */
+  aside.notes { display: none; }
+  .notes-panel { position: fixed; left: 0; right: 0; bottom: 0; height: 36vh; z-index: 6; display: flex; flex-direction: column;
+                 background: #17122E; color: #E4DEF5; border-top: 4px solid #FBBF24; font-family: var(--text); }
+  .notes-panel[hidden] { display: none; }
+  .np-head { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 12px 28px 8px;
+             font: 14px var(--mono); color: #A698D4; }
+  .np-head b { font: 700 20px var(--head); color: #4ADE80; letter-spacing: 0; }
+  .np-body { flex: 1; overflow-y: auto; padding: 0 28px 18px; font-size: clamp(16px, 1.45vw, 22px); line-height: 1.55; }
+  .np-body p { margin: 0 0 .55em; max-width: 1500px; }
+  .np-body b { color: #FFFFFF; }
+  .np-body i { color: #C4B5FD; font-style: normal; font-family: var(--mono); font-size: .85em; }
+  .np-body .np-tip { margin-top: .8em; padding: 10px 14px; border-left: 3px solid #4ADE80; background: #251C48; color: #C8BFE6; font-size: .9em; }
+  .np-body .np-tip b { display: block; margin-top: 4px; color: #4ADE80; }
+  .school { display: flex; align-items: center; gap: 18px; margin-bottom: 18px; }
+  .school img { height: 96px; padding: 8px 12px; background: #FFFFFF; border: 1.5px solid var(--line); border-radius: 16px; }
+  .school b { display: block; font: 700 22px var(--head); }
+  .school span { font-size: 17px; color: var(--dim); }
+  .help { position: fixed; right: 22px; top: 14px; font: 13px var(--mono); color: var(--dim); z-index: 5; transition: opacity 1s; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#776F8F"/>
+    </marker>
+    <marker id="arrW" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#A698D4"/>
+    </marker>
+  </defs>
+</svg>
+
+<div class="stage" id="stage">
+
+<!-- 1. Couverture -->
+<section class="slide cover2">
+  <div class="left" style="width:100%; padding:80px 110px;">
+    <div class="logo up">
+      <img src="data:image/png;base64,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" alt="Logo de l’ENISo">
+      <div><b>École Nationale d’Ingénieurs de Sousse</b><span>Module Intelligence Artificielle</span></div>
+    </div>
+    <h1 class="title up" style="--d:1; font-size:220px;">Scrap<span>Agent</span></h1>
+    <p class="sub up" style="--d:2; font-size:36px; max-width:1200px; margin-top:48px;">Quatre agents IA qui <b>planifient</b>, <b>explorent</b>, <b>extraient</b> et <b>vérifient</b> les produits des boutiques en ligne, sans écrire un seul sélecteur CSS.</p>
+    <div class="meta up" style="--d:3"><span>Projet de module</span><span>2026–2027</span><span>Python · LangGraph · Groq</span></div>
+  </div>
+  <aside class="notes" data-title="Couverture" data-time="30 s">
+    <p>Bonjour. Nous vous présentons <b>ScrapAgent</b>, un <b>système multi-agent</b> qui récupère les produits des sites e-commerce : nom, prix, note, avis, lien.</p>
+    <p>On lui parle en langage naturel : « récupère les laptops de ce site » ou « où acheter une PS5 Slim le moins cher ? ». Quatre agents se répartissent le travail, et le code vérifie tout ce qu’ils proposent.</p>
+  </aside>
+</section>
+
+<!-- 2. Problematique -->
+<section class="slide">
+  <p class="kicker up">La problématique</p>
+  <h2 class="up" style="--d:1">Le web change sans prévenir.<br>Les <span class="hl r">scrapers classiques</span> cassent.</h2>
+  <p class="lead up" style="--d:2">Suivre des prix, comparer des boutiques, constituer un catalogue : il faut lire des centaines de pages, toutes différentes.</p>
+  <div class="grid3" style="margin-top:16px;">
+    <div class="card up" style="--d:3"><span class="tag fail">FRAGILE</span><b style="font:700 28px var(--head); margin-top:14px; display:block;">Sélecteurs écrits à la main</b><p class="text" style="margin-top:10px;"><span class="mono">div.price</span> devient <span class="mono">span.cost</span> : le script renvoie zéro produit.</p></div>
+    <div class="card up" style="--d:4"><span class="tag warn">COÛTEUX</span><b style="font:700 28px var(--head); margin-top:14px; display:block;">Un site = un script</b><p class="text" style="margin-top:10px;">Cent boutiques, cent scrapers à écrire et à maintenir.</p></div>
+    <div class="card up" style="--d:5"><span class="tag blue">PEU FIABLE</span><b style="font:700 28px var(--head); margin-top:14px; display:block;">Un LLM seul invente</b><p class="text" style="margin-top:10px;">Il comprend toute page, mais invente des liens et décale des prix.</p></div>
+  </div>
+  <p class="lead up" style="--d:6; margin-top:auto; font-weight:600; color:var(--ink);">Question du projet : comment avoir la <span class="hl">souplesse d’un LLM</span> avec la <span class="hl g">fiabilité du code</span> ?</p>
+  <aside class="notes" data-title="La problématique" data-time="50 s">
+    <p>Récupérer des produits sur le web est un besoin courant : veille tarifaire, comparateur, catalogue.</p>
+    <p>Un scraper classique repose sur des sélecteurs CSS écrits à la main. Au moindre changement de design, il casse. Et chaque site demande son propre script.</p>
+    <p>On pourrait tout confier à un LLM : il comprend n’importe quelle page. Mais pendant nos tests, il a <b>inventé des URL</b> et <b>décalé des prix</b> d’un produit à l’autre.</p>
+    <p>D’où notre question : comment garder la souplesse du LLM tout en ayant la fiabilité du code ?</p>
+  </aside>
+</section>
+
+<!-- 3. Notion du cours : l'agent -->
+<section class="slide">
+  <p class="kicker up">Notion du cours : l’agent</p>
+  <h2 class="up" style="--d:1">Agent = <span class="hl">LLM</span> + un <span class="hl">rôle</span> + des <span class="hl g">outils</span></h2>
+  <div class="row" style="flex:1; gap:40px; align-items:center;">
+    <div class="codebox up" style="--d:2; font-size:22px; width:800px;">
+      <span class="c"># un tour de l’Extracteur</span><br>
+      page = état.page_en_cours&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="c"># percevoir</span><br>
+      réponse = llm(prompt_extracteur,<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;texte=page, outil=<span class="n">report_page</span>)<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="c"># raisonner</span><br>
+      état.candidats = réponse.produits&nbsp;<span class="c"># agir</span><br>
+      passer_la_main(<span class="good">"Contrôleur qualité"</span>)
+    </div>
+    <div class="grow" style="display:flex; flex-direction:column; gap:16px;">
+      <div class="card up" style="--d:3"><span class="tag blue">PERCEVOIR</span><p class="text" style="margin-top:10px">L’agent lit sa part de l’environnement : une page, des liens, des résultats de recherche.</p></div>
+      <div class="card up" style="--d:4"><span class="tag pass">RAISONNER</span><p class="text" style="margin-top:10px">Le LLM décide, dans les limites de son rôle et avec ses outils.</p></div>
+      <div class="card up" style="--d:5"><span class="tag warn">AGIR</span><p class="text" style="margin-top:10px">Il écrit son résultat dans l’état partagé et passe la main à un autre agent.</p></div>
+    </div>
+  </div>
+  <aside class="notes" data-title="L’agent" data-time="50 s">
+    <p>Première notion du cours : un <b>agent</b> perçoit son environnement, raisonne et agit pour atteindre un but.</p>
+    <p>Chez nous, un agent, ce n’est pas juste un LLM : c’est un LLM, un <b>rôle</b> précis et des <b>outils</b>. Exemple avec l’Extracteur : il perçoit la page en cours, son LLM en sort les produits, puis il écrit ces candidats dans l’état partagé et passe la main au Contrôleur qualité.</p>
+  </aside>
+</section>
+
+<!-- 4. Function calling -->
+<section class="slide">
+  <p class="kicker up">Notion du cours : les outils</p>
+  <h2 class="up" style="--d:1">Le LLM <span class="hl">demande</span>, le code <span class="hl g">exécute</span></h2>
+  <p class="lead up" style="--d:2">Grâce au <b>function calling</b>, le modèle ne touche jamais au web : il répond par une demande structurée en JSON.</p>
+  <div class="row" style="gap:22px; align-items:stretch; margin-top:10px;">
+    <div class="card up" style="--d:3; flex:1; display:flex; flex-direction:column; gap:12px;">
+      <span class="tag blue" style="align-self:flex-start">1 · SCHÉMA</span>
+      <p class="text">On décrit l’outil au modèle : nom, rôle, paramètres.</p>
+      <div class="codebox" style="font-size:17px;">{ <span class="k">"name"</span>: <span class="n">"report_page"</span>,<br>&nbsp;&nbsp;<span class="k">"parameters"</span>: { products } }</div>
+    </div>
+    <div class="card up" style="--d:4; flex:1; display:flex; flex-direction:column; gap:12px; border:2px solid #7C3AED;">
+      <span class="tag blue" style="align-self:flex-start">2 · RÉPONSE DU LLM</span>
+      <p class="text">Le modèle est obligé de répondre en appelant l’outil.</p>
+      <div class="codebox" style="font-size:17px;"><span class="n">report_page</span>([{<br>&nbsp;&nbsp;name: <span class="good">"Laptop X"</span>,<br>&nbsp;&nbsp;price: <span class="good">1099.99</span>, … }])</div>
+    </div>
+    <div class="card up" style="--d:5; flex:1; display:flex; flex-direction:column; gap:12px; border:2px solid #86EFAC;">
+      <span class="tag pass" style="align-self:flex-start">3 · CONTRÔLE PYTHON</span>
+      <p class="text">Notre code lit la réponse et la <b>vérifie</b> avant de la garder.</p>
+      <div class="codebox" style="font-size:17px;"><span class="good">"6 acceptés,</span><br><span class="good">0 refusés (total : 6)"</span></div>
+    </div>
+  </div>
+  <p class="lead up" style="--d:6; margin-top:auto; font-weight:600; color:var(--ink);">Chaque décision d’un agent passe par notre code : c’est là qu’on place les <span class="hl g">garde-fous</span>.</p>
+  <aside class="notes" data-title="Le function calling" data-time="45 s">
+    <p>Deuxième notion : le <b>function calling</b>. On décrit un outil au modèle avec un schéma JSON, et on l’oblige à répondre en l’appelant.</p>
+    <p>Sa réponse n’est donc pas du texte libre, mais une donnée structurée : une liste de produits, un plan, un choix de pages.</p>
+    <p>C’est notre code Python qui la lit. Et comme tout passe par lui, c’est l’endroit idéal pour <b>vérifier</b> ce que propose le modèle.</p>
+  </aside>
+</section>
+
+<!-- 5. Notion du cours : systeme multi-agent -->
+<section class="slide">
+  <p class="kicker up">Notion du cours : le système multi-agent</p>
+  <h2 class="up" style="--d:1">Pas un agent qui fait tout : <span class="hl">quatre spécialistes</span> qui coopèrent</h2>
+  <div class="vs" style="margin-top:14px; flex:1;">
+    <div class="card up" style="--d:2; border:2px solid #FCA5A5; gap:16px; padding:32px; justify-content:center;">
+      <span class="tag fail" style="align-self:flex-start; font-size:16px;">UN SEUL AGENT</span>
+      <h3 style="font-size:34px">Il fait tout, tout seul</h3>
+      <p class="text" style="font-size:27px;"><span class="tag fail">−</span> un prompt long, qui mélange tous les rôles</p>
+      <p class="text" style="font-size:27px;"><span class="tag fail">−</span> un historique qui grossit à chaque page</p>
+      <p class="text" style="font-size:27px;"><span class="tag fail">−</span> personne ne contrôle son travail</p>
+    </div>
+    <div class="card up" style="--d:3; border:2px solid #86EFAC; gap:16px; padding:32px; justify-content:center;">
+      <span class="tag pass" style="align-self:flex-start; font-size:16px;">SYSTÈME MULTI-AGENT</span>
+      <h3 style="font-size:34px">Chacun son rôle, son LLM</h3>
+      <p class="text" style="font-size:27px;"><span class="tag pass">+</span> un prompt court et ciblé par agent</p>
+      <p class="text" style="font-size:27px;"><span class="tag pass">+</span> des appels indépendants, sans historique</p>
+      <p class="text" style="font-size:27px;"><span class="tag pass">+</span> un agent vérifie le travail d’un autre</p>
+    </div>
+  </div>
+  <div class="row up" style="--d:4; gap:14px; flex-wrap:wrap;">
+    <span class="pill" style="font-size:21px;"><span class="dot" style="background:var(--blue)"></span><b>Spécialisation</b> : un rôle, des outils</span>
+    <span class="pill" style="font-size:21px;"><span class="dot" style="background:var(--warn)"></span><b>Communication</b> : état partagé + messages</span>
+    <span class="pill" style="font-size:21px;"><span class="dot" style="background:var(--pass)"></span><b>Coordination</b> : un superviseur</span>
+  </div>
+  <aside class="notes" data-title="Le système multi-agent" data-time="1 min">
+    <p>Troisième notion, la plus importante pour notre projet : le <b>système multi-agent</b>. Plusieurs agents autonomes coopèrent pour un but commun.</p>
+    <p>Nos premières versions avaient un seul agent qui faisait tout. Son prompt devenait long, son historique grossissait à chaque page, et personne ne contrôlait son travail.</p>
+    <p>On a donc réparti le travail entre quatre spécialistes. Trois idées du cours : la <b>spécialisation</b>, chaque agent a un rôle et ses outils ; la <b>communication</b>, par un état partagé et des messages ; la <b>coordination</b>, assurée par un agent superviseur.</p>
+  </aside>
+</section>
+
+<!-- 6. Les 4 agents -->
+<section class="slide">
+  <p class="kicker up">Les quatre agents</p>
+  <h2 class="up" style="--d:1">Chacun <span class="hl">décide</span> une chose, le code <span class="hl g">garantit</span> le reste</h2>
+  <div class="agents" style="margin-top:14px; flex:1;">
+    <div class="card agent up" style="gap:16px; padding:24px 22px; --d:2; border-top:6px solid #7C3AED;">
+      <span class="who" style="color:#6D28D9">gpt-oss-20b · superviseur</span>
+      <b style="font-size:28px">🧠 Orchestrateur</b>
+      <span style="font-size:22px; line-height:1.4;"><b style="font:600 22px var(--text)">Décide :</b> la mission (scraper un site ou comparer des prix), puis terminer ou changer de stratégie.</span>
+      <span style="color:var(--dim); font-size:21px; line-height:1.4; margin-top:auto;"><b style="font:600 21px var(--text); color:var(--pass)">Code :</b> aucune URL inventée, une seule relance.</span>
+    </div>
+    <div class="card agent up" style="gap:16px; padding:24px 22px; --d:3; border-top:6px solid #4F46E5;">
+      <span class="who" style="color:#4338CA">gpt-oss-120b</span>
+      <b style="font-size:28px">🧭 Navigateur</b>
+      <span style="font-size:22px; line-height:1.4;"><b style="font:600 22px var(--text)">Décide :</b> les catégories d’un site, ou les vraies boutiques parmi les résultats web.</span>
+      <span style="color:var(--dim); font-size:21px; line-height:1.4; margin-top:auto;"><b style="font:600 21px var(--text); color:var(--pass)">Code :</b> pagination, robots.txt, pages de réserve.</span>
+    </div>
+    <div class="card agent up" style="gap:16px; padding:24px 22px; --d:4; border-top:6px solid #D97706;">
+      <span class="who" style="color:#B45309">gpt-oss-120b</span>
+      <b style="font-size:28px">🔍 Extracteur</b>
+      <span style="font-size:22px; line-height:1.4;"><b style="font:600 22px var(--text)">Décide :</b> les sélecteurs CSS d’un site, les produits d’une page, ses corrections.</span>
+      <span style="color:var(--dim); font-size:21px; line-height:1.4; margin-top:auto;"><b style="font:600 21px var(--text); color:var(--pass)">Code :</b> méthode la moins chère d’abord.</span>
+    </div>
+    <div class="card agent up" style="gap:16px; padding:24px 22px; --d:5; border-top:6px solid #16A34A;">
+      <span class="who" style="color:#15803D">gpt-oss-20b</span>
+      <b style="font-size:28px">✅ Contrôleur qualité</b>
+      <span style="font-size:22px; line-height:1.4;"><b style="font:600 22px var(--text)">Décide :</b> quelles offres sont un autre modèle, un pack ; rédige le rapport.</span>
+      <span style="color:var(--dim); font-size:21px; line-height:1.4; margin-top:auto;"><b style="font:600 21px var(--text); color:var(--pass)">Code :</b> garde-fou, doublons, statistiques.</span>
+    </div>
+  </div>
+  <p class="lead up" style="--d:6; font-weight:600; color:var(--ink);">Tâches courtes → modèle léger : son <span class="hl">quota Groq est séparé</span> de celui du grand modèle.</p>
+  <aside class="notes" data-title="Les quatre agents" data-time="1 min 15">
+    <p>Voici nos quatre agents. Pour chacun, on a séparé ce que le LLM <b>décide</b> de ce que le code <b>garantit</b>.</p>
+    <p>L’<b>Orchestrateur</b> est le superviseur : il comprend la demande, choisit la mission, et à la fin juge le bilan. Le <b>Navigateur</b> choisit les pages : les catégories d’un site ou les boutiques sur le web. L’<b>Extracteur</b> sort les produits de chaque page. Le <b>Contrôleur qualité</b> vérifie tout et rédige le rapport.</p>
+    <p>L’Orchestrateur et le Contrôleur font des tâches courtes : ils utilisent un modèle plus léger, gpt-oss-20b, dont le quota gratuit est séparé.</p>
+  </aside>
+</section>
+
+<!-- 7. Coordination -->
+<section class="slide">
+  <p class="kicker up">Coordination</p>
+  <h2 class="up" style="--d:1">Un <span class="hl">état partagé</span>, des agents qui se <span class="hl g">passent la main</span></h2>
+  <div class="row" style="flex:1; gap:36px; align-items:center;">
+    <svg viewBox="0 0 860 520" width="860" height="520" aria-label="Graphe des agents : Orchestrateur, Navigateur, Extracteur, Contrôleur qualité">
+      <g class="pop" style="--d:2"><rect x="300" y="10" width="260" height="90" rx="20" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/><text x="430" y="50" text-anchor="middle" font-weight="700" font-size="25" fill="#17122E">🧠 Orchestrateur</text><text x="430" y="80" text-anchor="middle" font-size="17" fill="#3B3456">planifie · juge le bilan</text></g>
+      <g class="pop" style="--d:3"><rect x="0" y="210" width="240" height="90" rx="20" fill="#E0E7FF" stroke="#4F46E5" stroke-width="2"/><text x="120" y="250" text-anchor="middle" font-weight="700" font-size="25" fill="#17122E">🧭 Navigateur</text><text x="120" y="280" text-anchor="middle" font-size="17" fill="#3B3456">choisit les pages</text></g>
+      <g class="pop" style="--d:4"><rect x="310" y="210" width="240" height="90" rx="20" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/><text x="430" y="250" text-anchor="middle" font-weight="700" font-size="25" fill="#17122E">🔍 Extracteur</text><text x="430" y="280" text-anchor="middle" font-size="17" fill="#3B3456">extrait les produits</text></g>
+      <g class="pop" style="--d:5"><rect x="310" y="410" width="240" height="90" rx="20" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/><text x="430" y="450" text-anchor="middle" font-weight="700" font-size="24" fill="#17122E">✅ Contrôleur</text><text x="430" y="480" text-anchor="middle" font-size="17" fill="#3B3456">contrôle chaque lot</text></g>
+      <g class="pop" style="--d:8"><rect x="620" y="210" width="240" height="90" rx="20" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/><text x="740" y="250" text-anchor="middle" font-weight="700" font-size="24" fill="#17122E">✅ Contrôleur</text><text x="740" y="280" text-anchor="middle" font-size="17" fill="#3B3456">analyse · rapport</text></g>
+      <g class="pop" style="--d:9"><rect x="680" y="420" width="120" height="70" rx="18" fill="#17122E"/><text x="740" y="463" text-anchor="middle" font-weight="700" font-size="22" fill="#FFFFFF">fin</text></g>
+      <g stroke="#776F8F" stroke-width="3" fill="none" marker-end="url(#arr)">
+        <path class="draw" pathLength="1" style="--d:3" d="M298 40H90V202"/>
+        <path class="draw" pathLength="1" style="--d:7" d="M150 208V75H292"/>
+        <path class="draw" pathLength="1" style="--d:4" d="M242 255H302"/>
+        <path class="draw" pathLength="1" style="--d:5" d="M430 302V402"/>
+        <path class="draw" pathLength="1" style="--d:8" d="M562 40H740V202"/>
+        <path class="draw" pathLength="1" style="--d:9" d="M740 302V412"/>
+      </g>
+      <g stroke="#DC2626" stroke-width="3" fill="none" marker-end="url(#arr)"><path class="draw" pathLength="1" style="--d:6" d="M552 440C600 440 600 272 558 272"/></g>
+      <g stroke="#7C3AED" stroke-width="3" fill="none" marker-end="url(#arr)"><path class="draw" pathLength="1" style="--d:6" d="M308 455H120V308"/></g>
+      <text class="fade" style="--d:3" x="190" y="30" text-anchor="middle" font-size="17" font-weight="600" fill="#3B3456">mission</text>
+      <text class="fade" style="--d:7" x="222" y="100" text-anchor="middle" font-size="17" font-weight="600" fill="#3B3456">plus de pages</text>
+      <text class="fade" style="--d:4" x="272" y="240" text-anchor="middle" font-size="16" font-weight="600" fill="#3B3456">page</text>
+      <text class="fade" style="--d:5" x="442" y="362" font-size="17" font-weight="600" fill="#3B3456">candidats</text>
+      <text class="fade" style="--d:6" x="602" y="362" font-size="17" font-weight="600" fill="#B91C1C">à corriger</text>
+      <text class="fade" style="--d:6" x="200" y="482" text-anchor="middle" font-size="17" font-weight="600" fill="#6D28D9">page suivante</text>
+      <text class="fade" style="--d:8" x="650" y="30" text-anchor="middle" font-size="17" font-weight="600" fill="#3B3456">terminé</text>
+    </svg>
+    <div class="grow" style="display:flex; flex-direction:column; gap:14px;">
+      <div class="card up" style="--d:3"><b style="font:700 22px var(--head)">Tableau noir</b><p class="small">Pages, produits, refus… Chaque agent lit et écrit l’<b>état partagé</b> (LangGraph).</p></div>
+      <div class="card up" style="--d:4"><b style="font:700 22px var(--head)">Passage de relais</b><p class="small">Chaque agent dit à qui il passe la main, avec un <b>message</b>.</p></div>
+      <div class="card up" style="--d:5"><b style="font:700 22px var(--head)">Transitions fixées</b><p class="small">Le graphe interdit le reste : l’Extracteur ne parle qu’au Contrôleur.</p></div>
+    </div>
+  </div>
+  <aside class="notes" data-title="Coordination" data-time="1 min">
+    <p>Comment ils se coordonnent : par un <b>graphe d’états</b> LangGraph. Chaque agent est un nœud.</p>
+    <p>Ils ne s’appellent jamais directement. Ils lisent et écrivent un <b>état partagé</b>, comme un tableau noir, et chacun indique à qui il passe la main, avec un message.</p>
+    <p>Le circuit : l’Orchestrateur donne la mission au Navigateur, qui charge une page pour l’Extracteur, dont le Contrôleur vérifie le travail. Flèche rouge : un produit refusé repart vers l’Extracteur. Flèche violette : page suivante. Quand il n’y a plus de pages, l’Orchestrateur juge le bilan, puis le Contrôleur rédige le rapport.</p>
+  </aside>
+</section>
+
+<!-- 8. Coeur : le LLM propose, le code verifie -->
+<section class="slide">
+  <p class="kicker up">Le cœur du projet</p>
+  <h2 class="up" style="--d:1">L’agent propose, le code <span class="hl g">vérifie</span></h2>
+  <p class="lead up" style="--d:2">Sur la page, le « Laptop X » est affiché à <b>1 099,99 $</b>. L’Extracteur, lui, a recopié le prix du produit voisin.</p>
+  <div class="vs" style="margin-top:20px; flex:1;">
+    <div class="card up" style="--d:3; border:2px solid #FCA5A5; justify-content:center; gap:20px; padding:36px;">
+      <span class="tag fail" style="align-self:flex-start; font-size:16px;">✗ FAIRE CONFIANCE AU LLM</span>
+      <p style="font:700 64px var(--head); margin:0; color:var(--fail);">1 149,99 $</p>
+      <p class="text" style="font-size:24px;">Le faux prix part dans le fichier exporté. Personne ne s’en rend compte.</p>
+    </div>
+    <div class="card up" style="--d:4; border:2px solid #86EFAC; justify-content:center; gap:20px; padding:36px;">
+      <span class="tag pass" style="align-self:flex-start; font-size:16px;">✓ SCRAPAGENT</span>
+      <p style="font:700 64px var(--head); margin:0; color:var(--pass);">1 099,99 $</p>
+      <p class="text" style="font-size:24px;">Le Contrôleur qualité compare à la page, refuse, explique : l’Extracteur corrige.</p>
+    </div>
+  </div>
+  <p class="lead up" style="--d:5; font-weight:600; color:var(--ink);">Règle : <span class="hl g">rien n’est retenu s’il n’est pas écrit sur la page</span>.</p>
+  <aside class="notes" data-title="Le cœur du projet" data-time="50 s">
+    <p>Voici l’idée centrale, sur un exemple qui va nous suivre. Sur la page, un ordinateur, le « Laptop X », coûte 1 099,99 dollars.</p>
+    <p>L’Extracteur se trompe de ligne et propose 1 149,99, le prix du produit voisin. C’est exactement ce qui s’est produit pendant nos tests.</p>
+    <p>Si on lui fait confiance, l’erreur part dans le fichier final. Chez nous, le Contrôleur qualité compare chaque produit au texte réel de la page. Rien n’est retenu s’il n’y est pas écrit.</p>
+  </aside>
+</section>
+
+<!-- 9. Garde-fou pas a pas -->
+<section class="slide">
+  <p class="kicker up">Le garde-fou, pas à pas</p>
+  <h2 class="up" style="--d:1">Ce produit existe-t-il <span class="hl">vraiment</span> sur la page ?</h2>
+  <div class="javadoc up" style="--d:2">Proposé par l’Extracteur : { name: "Laptop X", url: "/product/31", price: 1149.99 }</div>
+  <div style="display:flex; flex-direction:column; gap:12px;">
+    <div class="card up" style="--d:3; display:flex; gap:16px; align-items:center;"><span class="num">1</span><p class="text">Le <b>nom</b> apparaît-il dans la page lue ? <span class="tag pass">✓ oui</span> sinon : « produit inventé ? »</p></div>
+    <div class="card up" style="--d:4; display:flex; gap:16px; align-items:center;"><span class="num">2</span><p class="text">Le lien <span class="mono">[Laptop X](/product/31)</span> existe-t-il tel quel ? <span class="tag pass">✓ oui</span> sinon : « URL inventée ».</p></div>
+    <div class="card up" style="--d:5; display:flex; gap:16px; align-items:center; border:2px solid #7C3AED;"><span class="num">3</span><p class="text">Le <b>prix</b> est-il dans la fiche HTML de ce produit ? <span class="tag fail">✗ 1 099,99 ≠ 1 149,99</span></p></div>
+    <div class="card up" style="--d:6; display:flex; gap:16px; align-items:center;"><span class="num">4</span><p class="text">Le <b>Contrôleur qualité</b> renvoie la main à l’Extracteur : « le prix affiché est 1099.99, pas 1149.99 ».</p></div>
+    <div class="card up" style="--d:7; display:flex; gap:16px; align-items:center; background:#F0FDF4; border-color:#86EFAC;"><span class="num" style="background:var(--pass)">5</span><p class="text"><b>Correction</b> : l’Extracteur renvoie 1 099,99, le produit est accepté.</p></div>
+  </div>
+  <aside class="notes" data-title="Le garde-fou pas à pas" data-time="1 min">
+    <p>Voyons le garde-fou en action sur notre Laptop X. L’Extracteur propose : nom, lien, prix 1 149,99.</p>
+    <p>Un : le nom existe-t-il sur la page ? Oui. Deux : le lien de ce produit existe-t-il tel quel ? Oui, ce n’est pas une URL inventée.</p>
+    <p>Trois, le point clé : en lisant le HTML, le code a noté pour chaque fiche produit le prix qu’elle contient. Pour ce lien, c’est 1 099,99. Ça ne correspond pas.</p>
+    <p>Le Contrôleur qualité refuse et renvoie la main à l’Extracteur avec l’explication. C’est une <b>boucle de rétroaction entre deux agents</b>. L’Extracteur corrige, le produit est accepté. Aucune IA dans ce contrôle : des règles simples.</p>
+  </aside>
+</section>
+
+<!-- 10. Mission 1 : scraper un site -->
+<section class="slide">
+  <p class="kicker up">Mission 1 : scraper un site</p>
+  <h2 class="up" style="--d:1">D’une <span class="hl">URL</span> à tout le catalogue, agent par agent</h2>
+  <svg viewBox="0 0 1400 560" width="1400" height="560" style="margin-top:6px" aria-label="Déroulé d’une mission de scraping">
+    <g>
+      <g class="pop" style="--d:2"><rect x="0" y="20" width="400" height="130" rx="20" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/><text x="28" y="60" font-weight="700" font-size="24" fill="#17122E">1 · Demande + URL</text><text x="28" y="96" font-size="19" fill="#3B3456">🧠 Orchestrateur : une liste</text><text x="28" y="122" font-size="19" fill="#3B3456">ou tout le site ?</text></g>
+      <g class="pop" style="--d:3"><rect x="500" y="20" width="400" height="130" rx="20" fill="#E0E7FF" stroke="#4F46E5" stroke-width="2"/><text x="528" y="60" font-weight="700" font-size="24" fill="#17122E">2 · sitemap.xml ?</text><text x="528" y="96" font-size="19" fill="#3B3456">🧭 s’il mène à des fiches</text><text x="528" y="122" font-size="19" fill="#3B3456">JSON-LD : aucun LLM</text></g>
+      <g class="pop" style="--d:4"><rect x="1000" y="20" width="400" height="130" rx="20" fill="#E0E7FF" stroke="#4F46E5" stroke-width="2"/><text x="1028" y="60" font-weight="700" font-size="24" fill="#17122E">3 · Choix des catégories</text><text x="1028" y="96" font-size="19" fill="#3B3456">🧭 le LLM lit les liens du menu</text><text x="1028" y="122" font-size="19" fill="#3B3456">1 seul appel</text></g>
+      <g class="pop" style="--d:5"><rect x="1000" y="215" width="400" height="130" rx="20" fill="#E0E7FF" stroke="#4F46E5" stroke-width="2"/><text x="1028" y="255" font-weight="700" font-size="24" fill="#17122E">4 · File de pages</text><text x="1028" y="291" font-size="19" fill="#3B3456">🧭 pagination, sous-catégories</text><text x="1028" y="317" font-size="19" fill="#3B3456">suivies par le code</text></g>
+      <g class="pop" style="--d:6"><rect x="500" y="215" width="400" height="130" rx="20" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/><text x="528" y="255" font-weight="700" font-size="24" fill="#17122E">5 · JSON-LD</text><text x="528" y="291" font-size="19" fill="#3B3456">🔍 données schema.org du site :</text><text x="528" y="317" font-size="19" fill="#3B3456">gratuites et exactes</text></g>
+      <g class="pop" style="--d:7"><rect x="0" y="215" width="400" height="130" rx="20" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/><text x="28" y="255" font-weight="700" font-size="24" fill="#17122E">6 · Sélecteurs CSS appris</text><text x="28" y="291" font-size="19" fill="#3B3456">🔍 le LLM écrit le scraper une fois,</text><text x="28" y="317" font-size="19" fill="#3B3456">ou lit la page en dernier recours</text></g>
+      <g class="pop" style="--d:8"><rect x="0" y="410" width="400" height="130" rx="20" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/><text x="28" y="450" font-weight="700" font-size="24" fill="#17122E">7 · Garde-fou</text><text x="28" y="486" font-size="19" fill="#3B3456">✅ chaque produit vérifié</text><text x="28" y="512" font-size="19" fill="#3B3456">contre le texte de sa page</text></g>
+      <g class="pop" style="--d:9"><rect x="500" y="410" width="400" height="130" rx="20" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/><text x="528" y="450" font-weight="700" font-size="24" fill="#17122E">8 · Bilan</text><text x="528" y="486" font-size="19" fill="#3B3456">🧠 assez de produits ? sinon,</text><text x="528" y="512" font-size="19" fill="#3B3456">une autre stratégie</text></g>
+      <g class="pop" style="--d:10"><rect x="1000" y="410" width="400" height="130" rx="20" fill="#17122E"/><text x="1028" y="450" font-weight="700" font-size="24" fill="#FFFFFF">9 · Rapport + export</text><text x="1028" y="486" font-size="19" fill="#B9AEDD">✅ statistiques calculées</text><text x="1028" y="512" font-size="19" fill="#B9AEDD">par le code, JSON + CSV</text></g>
+    </g>
+    <g stroke="#776F8F" stroke-width="3" fill="none" marker-end="url(#arr)">
+      <path class="draw" pathLength="1" style="--d:3" d="M405 85H492"/><path class="draw" pathLength="1" style="--d:4" d="M905 85H992"/>
+      <path class="draw" pathLength="1" style="--d:5" d="M1200 155V207"/><path class="draw" pathLength="1" style="--d:6" d="M995 280H908"/>
+      <path class="draw" pathLength="1" style="--d:7" d="M495 280H408"/><path class="draw" pathLength="1" style="--d:8" d="M200 350V402"/>
+      <path class="draw" pathLength="1" style="--d:9" d="M405 475H492"/><path class="draw" pathLength="1" style="--d:10" d="M905 475H992"/>
+    </g>
+  </svg>
+  <aside class="notes" data-title="Mission 1 : scraper un site" data-time="1 min 15">
+    <p>Première mission : scraper un site. On donne une demande et une URL.</p>
+    <p>L’<b>Orchestrateur</b> décide : suivre seulement la pagination de cette page, ou explorer tout le site. Pour tout le site, le <b>Navigateur</b> cherche d’abord un sitemap : s’il mène à des fiches avec des données structurées, aucun LLM n’est nécessaire. Sinon, son LLM lit les liens du menu et choisit les catégories, en un seul appel. Le code suit ensuite tout seul la pagination.</p>
+    <p>L’<b>Extracteur</b> prend la méthode la moins chère qui fonctionne : JSON-LD gratuit, puis des sélecteurs CSS qu’il apprend une fois, et le LLM page par page seulement en dernier recours. Le <b>Contrôleur</b> vérifie chaque produit. Enfin l’Orchestrateur juge le bilan et le Contrôleur rédige le rapport.</p>
+  </aside>
+</section>
+
+<!-- 11. Le LLM ecrit le scraper -->
+<section class="slide">
+  <p class="kicker up">Mécanisme clé de l’Extracteur</p>
+  <h2 class="up" style="--d:1">Le LLM <span class="hl">écrit le scraper</span>, le code l’applique partout</h2>
+  <div class="row" style="flex:1; gap:40px; align-items:center;">
+    <div style="width:700px; display:flex; flex-direction:column; gap:16px;">
+      <div class="javadoc up" style="--d:2">Le LLM reçoit un extrait du HTML d’une page de liste et répond :</div>
+      <div class="codebox up" style="--d:3; font-size:23px;">
+        <span class="c"># sélecteurs appris sur webscraper.io</span><br>
+        {<br>
+        &nbsp;&nbsp;<span class="k">"card"</span>:&nbsp;&nbsp;<span class="n">"div.card.thumbnail"</span>,<br>
+        &nbsp;&nbsp;<span class="k">"link"</span>:&nbsp;&nbsp;<span class="n">"a.title@href"</span>,<br>
+        &nbsp;&nbsp;<span class="k">"price"</span>: <span class="n">"h4.price span"</span>,<br>
+        &nbsp;&nbsp;<span class="k">"rating"</span>: <span class="n">"p[data-rating]@data-rating"</span><br>
+        }
+      </div>
+    </div>
+    <div class="grow" style="display:flex; flex-direction:column; gap:14px;">
+      <div class="card up" style="--d:4; display:flex; gap:16px; align-items:center;"><span class="num">1</span><p class="text">L’Extracteur <b>teste</b> lui-même les sélecteurs sur la page.</p></div>
+      <div class="card up" style="--d:5; display:flex; gap:16px; align-items:center; border:2px solid #7C3AED;"><span class="num">2</span><p class="text">Adoptés si <b>80 %</b> des cartes passent le garde-fou, avec un prix.</p></div>
+      <div class="card up" style="--d:6; display:flex; gap:16px; align-items:center;"><span class="num">3</span><p class="text">Sinon, le LLM reçoit les erreurs et corrige (3 essais).</p></div>
+      <div class="card up" style="--d:7; display:flex; gap:16px; align-items:center; background:#F0FDF4; border-color:#86EFAC;"><span class="num" style="background:var(--pass)">4</span><p class="text">Toutes les autres pages : <b>zéro appel au LLM</b>.</p></div>
+    </div>
+  </div>
+  <aside class="notes" data-title="Le LLM écrit le scraper" data-time="1 min">
+    <p>C’est l’astuce qui rend le scraping économique. Au lieu de demander au LLM de lire chaque page, l’Extracteur lui demande <b>une fois</b> d’écrire le scraper : les sélecteurs CSS de la carte produit, du lien, du prix. Ceux affichés sont ceux réellement appris sur le site de test.</p>
+    <p>L’Extracteur les teste lui-même avec le garde-fou. S’ils donnent au moins 80 % de produits valides avec un prix, il les adopte. Sinon, le LLM reçoit le détail des erreurs et corrige, trois essais au maximum.</p>
+    <p>Une fois appris, ils s’appliquent à toutes les autres pages sans aucun appel au LLM.</p>
+  </aside>
+</section>
+
+<!-- 12. Mission 2 : comparer les prix -->
+<section class="slide">
+  <p class="kicker up">Mission 2 : comparer les prix</p>
+  <h2 class="up" style="--d:1">Qui vend la <span class="hl">PS5 Slim</span> le moins cher ?</h2>
+  <div class="grid5" style="margin-top:18px;">
+    <div class="card mod up" style="gap:14px; --d:2; border-top:6px solid #7C3AED;"><div class="num" style="background:#7C3AED">1</div><b>Comprendre</b><span>🧠 produit « PS5 Slim », pays France, devise EUR.</span></div>
+    <div class="card mod up" style="gap:14px; --d:3; border-top:6px solid #4F46E5;"><div class="num" style="background:#4F46E5">2</div><b>Chercher</b><span>🧭 recherche web, puis le LLM classe boutiques et comparateurs.</span></div>
+    <div class="card mod up" style="gap:14px; --d:4; border-top:6px solid #D97706;"><div class="num" style="background:#D97706">3</div><b>Extraire</b><span>🔍 JSON-LD → meta → LLM. Un comparateur : une offre par vendeur.</span></div>
+    <div class="card mod up" style="gap:14px; --d:5; border-top:6px solid #16A34A;"><div class="num" style="background:var(--pass)">4</div><b>Contrôler</b><span>✅ bon modèle, pas un pack ni un accessoire, sans doublon.</span></div>
+    <div class="card mod up" style="gap:14px; --d:6; background:#17122E; border-color:#17122E;"><span class="num" style="background:var(--pass)">5</span><b style="color:#fff">Classer</b><span style="color:#C8BFE6">Devise du jour, en stock d’abord, du moins cher au plus cher.</span></div>
+  </div>
+  <div class="row up" style="--d:7; gap:14px; margin-top:auto; flex-wrap:wrap;">
+    <span class="pill"><span class="dot" style="background:var(--blue)"></span>Pages de réserve : une boutique bloquée est remplacée</span>
+    <span class="pill"><span class="dot" style="background:var(--fail)"></span>Sites qui refusent les robots : respectés et mémorisés</span>
+    <span class="pill"><span class="dot" style="background:var(--warn)"></span>14 pays, 9 devises (EUR, TND, MAD…)</span>
+  </div>
+  <aside class="notes" data-title="Mission 2 : comparer les prix" data-time="1 min">
+    <p>Deuxième mission : la comparaison de prix. L’utilisateur demande simplement « où acheter une PS5 Slim ? ».</p>
+    <p>L’Orchestrateur en déduit le produit, le pays, la devise. Le Navigateur cherche sur le web et son LLM classe les pages : boutiques, et surtout <b>comparateurs</b>, qui listent les offres de nombreux vendeurs. Il garde des pages de réserve : si une boutique refuse les robots, la suivante prend sa place, et ce refus est mémorisé. On ne contourne jamais un refus.</p>
+    <p>L’Extracteur lit les prix ; sur un comparateur, une offre par vendeur. Le Contrôleur écarte les autres modèles, les packs et les accessoires, convertit les devises et classe les offres.</p>
+  </aside>
+</section>
+
+<!-- 13. Dialogue reel entre agents -->
+<section class="slide">
+  <p class="kicker up">Les agents en action</p>
+  <h2 class="up" style="--d:1">Extrait <span class="hl">réel</span> de leur dialogue</h2>
+  <div class="runner up" style="--d:2; position:relative; right:auto; top:auto; width:100%; margin-top:8px;">
+    <div class="top"><i></i><i></i><i></i>&nbsp; python -m app.cli "Où acheter une PS5 Slim ?" --country FR --sites 14</div>
+    <div class="lines" style="font-size:20px; gap:13px;">
+      <div class="ln" style="--d:1"><span class="mut">🧠 Orchestrateur → Navigateur</span> mission : trouver les boutiques qui vendent « PS5 Slim » (France, EUR)</div>
+      <div class="ln" style="--d:2"><span class="mut">🧭 Navigateur → Extracteur</span> 14 pages retenues sur 18 résultats (j’en lirai 14 au plus)</div>
+      <div class="ln" style="--d:3"><span class="ko">⚠ idealo.fr : 403, site qui refuse les robots</span> → mémorisé, page de réserve suivante</div>
+      <div class="ln" style="--d:4"><span class="mut">🔍 Extracteur</span> un seul prix en JSON-LD, mais beaucoup sur la page : c’est un comparateur</div>
+      <div class="ln" style="--d:5"><span class="mut">🔍 Extracteur → Contrôleur qualité</span> 8 candidats sur prixtracker.fr</div>
+      <div class="ln" style="--d:6"><span class="ok">✅ Contrôleur qualité → Navigateur</span> 8 offres retenues, page suivante</div>
+      <div class="ln" style="--d:7"><span class="mut">🧭 Navigateur → Orchestrateur</span> plus de page à visiter (14 pages vues)</div>
+      <div class="ln" style="--d:8"><span class="mut">🧠 Orchestrateur → Contrôleur qualité</span> 14 résultats validés, mission terminée</div>
+      <div class="ln verdict" style="--d:9"><b>Résultat : 14 offres validées</b>, contre 2 avant la lecture complète des comparateurs et les pages de réserve.</div>
+    </div>
+  </div>
+  <aside class="notes" data-title="Les agents en action" data-time="1 min">
+    <p>Voici un extrait réel des messages échangés par les agents, sur la PS5 Slim.</p>
+    <p>L’Orchestrateur donne la mission, le Navigateur retient 14 pages. Idealo refuse les robots : c’est mémorisé, et une page de réserve prend sa place. Sur prixtracker, l’Extracteur remarque qu’il n’y a qu’un prix structuré alors que la page en affiche beaucoup : c’est un comparateur, il lit toutes les offres. Le Contrôleur en retient 8.</p>
+    <p>Dans un autre essai, avec seulement deux offres, l’Orchestrateur a jugé le résultat insuffisant et a demandé au Navigateur de chercher d’autres boutiques : c’est la coordination par le superviseur.</p>
+  </aside>
+</section>
+
+<!-- 14. Contraintes reelles : quota -->
+<section class="slide">
+  <p class="kicker up">Contraintes réelles</p>
+  <h2 class="up" style="--d:1">Quatre agents dans un <span class="hl">quota gratuit</span></h2>
+  <p class="lead up" style="--d:2">Offre gratuite de Groq : environ <b>8 000 tokens par minute</b> et par modèle, plus un quota par jour. Une page de boutique en consomme vite plusieurs milliers.</p>
+  <div class="grid4" style="margin-top:14px;">
+    <div class="card mod up" style="--d:3"><span class="tag blue" style="align-self:flex-start">DÉBIT</span><b>Un régulateur par agent</b><span>Avant chaque appel, l’agent estime les tokens et fait une pause si la minute est pleine.</span></div>
+    <div class="card mod up" style="--d:4"><span class="tag blue" style="align-self:flex-start">MODÈLES</span><b>Le bon modèle</b><span>Tâches courtes sur gpt-oss-20b : son quota est séparé de celui de gpt-oss-120b.</span></div>
+    <div class="card mod up" style="--d:5"><span class="tag warn" style="align-self:flex-start">DÉCOUPAGE</span><b>Pages en parties</b><span>Appels indépendants, sans historique ; une longue page est lue en parties de ~1 500 tokens.</span></div>
+    <div class="card mod up" style="--d:6"><span class="tag pass" style="align-self:flex-start">ÉCONOMIE</span><b>Le moins cher d’abord</b><span>JSON-LD et sélecteurs appris : le LLM n’est appelé que s’ils ne suffisent pas.</span></div>
+  </div>
+  <p class="lead up" style="--d:7; margin-top:auto; font-weight:600; color:var(--ink);">Les statistiques (prix min, max, moyen) sont <span class="hl g">calculées par le code</span> : le LLM les recopie.</p>
+  <aside class="notes" data-title="Contraintes réelles" data-time="45 s">
+    <p>Nous utilisons des LLM open-source hébergés gratuitement par Groq. La contrainte est forte : environ 8 000 tokens par minute et par modèle.</p>
+    <p>Chaque agent a son propre <b>régulateur de débit</b>. Les agents aux tâches courtes utilisent le petit modèle, dont le quota est séparé. Les appels sont indépendants et les pages découpées. Et surtout, la méthode la moins chère d’abord.</p>
+    <p>Enfin, les statistiques sont calculées par le code : le modèle se trompait dans ses propres résumés.</p>
+  </aside>
+</section>
+
+<!-- 15. Resultats -->
+<section class="slide">
+  <p class="kicker up">Résultats mesurés</p>
+  <h2 class="up" style="--d:1">Exact, et <span class="hl g">presque sans LLM</span></h2>
+  <div class="stats" style="margin-top:20px;">
+    <div class="card stat up" style="--d:2"><div class="n" style="color:var(--pass)"><span data-count="147">147</span>/147</div><div class="l">produits de la boutique webscraper.io entière, 29 pages</div></div>
+    <div class="card stat up" style="--d:3; background:#17122E; border-color:#17122E;"><div class="n" style="color:#4ADE80"><span data-count="5">5</span></div><div class="l" style="color:#C8BFE6">appels au LLM pour tout ce site, les 4 agents compris</div></div>
+    <div class="card stat up" style="--d:4"><div class="n" style="color:var(--blue)"><span data-count="14">14</span></div><div class="l">offres validées pour « PS5 Slim » en France (2 avant)</div></div>
+    <div class="card stat up" style="--d:5"><div class="n" style="color:var(--blue)"><span data-count="21">21</span></div><div class="l">tests automatisés, avec un faux web et un faux LLM</div></div>
+  </div>
+  <table class="t up" style="--d:6; margin-top:18px;">
+    <tr><th>Mission</th><th>Test</th><th>Résultat</th></tr>
+    <tr><td><b>Scraper</b></td><td>laptops, 2 pages</td><td>12/12 produits, sélecteurs appris en 1 essai, 3 appels au LLM</td></tr>
+    <tr><td><b>Scraper</b></td><td>laptops, 5 pages</td><td>30/30 produits, 3 appels au LLM</td></tr>
+    <tr><td><b>Scraper</b></td><td>webscraper.io, depuis l’accueil</td><td>147/147 produits, 29 pages, 5 appels au LLM</td></tr>
+    <tr><td><b>Comparer</b></td><td>« Où acheter une PS5 Slim ? », 14 boutiques</td><td>14 offres, dont celles de comparateurs (une par vendeur)</td></tr>
+  </table>
+  <aside class="notes" data-title="Résultats" data-time="1 min">
+    <p>Quelques résultats mesurés avec le système multi-agent.</p>
+    <p>La boutique de test webscraper.io entière, depuis la page d’accueil : <b>147 produits sur 147</b>, sur 29 pages, avec seulement <b>cinq appels au LLM</b> pour les quatre agents : le plan, le choix des catégories, l’apprentissage des sélecteurs, le bilan et le rapport. Le coût ne dépend presque plus du nombre de pages.</p>
+    <p>Sur la comparaison de prix de la PS5 Slim, 14 offres validées, contre 2 avant d’apprendre au système à lire les comparateurs et à remplacer les boutiques qui refusent les robots.</p>
+    <p>Et 21 tests automatisés font tourner les quatre agents de bout en bout, avec un faux web et un faux LLM.</p>
+  </aside>
+</section>
+
+<!-- 16. Architecture et technologies -->
+<section class="slide">
+  <p class="kicker up">La réalisation</p>
+  <h2 class="up" style="--d:1">Architecture en <span class="hl">couches</span>, le garde-fou au centre</h2>
+  <div class="row" style="flex:1; gap:40px; align-items:center;">
+    <svg viewBox="0 0 640 520" width="600" height="490" aria-label="Architecture en couches : garde-fou au centre, agents, services web">
+      <polygon class="pop" style="--d:2" points="320,10 600,140 600,380 320,510 40,380 40,140" fill="#F1EFF6" stroke="#A9A3BD" stroke-width="2.5"/>
+      <polygon class="pop" style="--d:3" points="320,95 510,185 510,335 320,425 130,335 130,185" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2.5"/>
+      <polygon class="pop" style="--d:4" points="320,180 420,228 420,292 320,340 220,292 220,228" fill="#17122E"/>
+      <text x="320" y="256" text-anchor="middle" font-size="22" font-weight="700" fill="#fff">Garde-fou</text>
+      <text x="320" y="284" text-anchor="middle" font-size="17" fill="#B9AEDD">+ Pydantic</text>
+      <text x="320" y="164" text-anchor="middle" font-size="18" font-weight="700" fill="#6D28D9" class="fade" style="--d:5">4 agents · LangGraph</text>
+      <text x="320" y="64" text-anchor="middle" font-size="21" font-weight="700" fill="#3B3456" class="fade" style="--d:6">Services web</text>
+    </svg>
+    <div class="grow" style="display:flex; flex-direction:column; gap:12px;">
+      <div class="card up" style="--d:3"><b style="font:700 22px var(--head)">Groq · gpt-oss-120b et gpt-oss-20b</b><p class="small">LLM open-source, API compatible OpenAI, function calling</p></div>
+      <div class="card up" style="--d:4"><b style="font:700 22px var(--head)">LangGraph</b><p class="small">graphe de coordination des agents, état partagé</p></div>
+      <div class="card up" style="--d:5"><b style="font:700 22px var(--head)">requests · BeautifulSoup · Playwright</b><p class="small">lecture des pages ; navigateur si le site est en JavaScript</p></div>
+      <div class="card up" style="--d:6"><b style="font:700 22px var(--head)">Pydantic · pandas · unittest</b><p class="small">validation du modèle Product, export JSON et CSV, tests</p></div>
+      <div class="card up" style="--d:7"><b style="font:700 22px var(--head)">Streamlit · ligne de commande</b><p class="small">dialogue des agents en direct ; robots.txt et pause de 1 s respectés</p></div>
+    </div>
+  </div>
+  <aside class="notes" data-title="La réalisation" data-time="45 s">
+    <p>L’architecture est en couches. Au centre, le garde-fou et la validation Pydantic : tout produit y passe, quel que soit l’agent qui l’a proposé.</p>
+    <p>Autour, les quatre agents, coordonnés par LangGraph, avec les LLM de Groq. À l’extérieur, les services web : requêtes HTTP, Playwright pour les sites en JavaScript, recherche web.</p>
+    <p>Le tout en Python, avec une interface Streamlit où l’on voit les agents dialoguer en direct, et une ligne de commande. Côté scraping responsable : robots.txt, une seconde de pause entre deux requêtes, limite de pages, aucune donnée personnelle.</p>
+  </aside>
+</section>
+
+<!-- 17. Fin -->
+<section class="slide dark" style="justify-content:center; align-items:center; text-align:center; gap:26px;">
+  <div class="up" style="background:#FFFFFF; border-radius:22px; padding:12px 18px;">
+    <img src="data:image/png;base64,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" alt="Logo de l’ENISo" style="height:110px; display:block;">
+  </div>
+  <h1 class="up" style="--d:1; font-size:150px;">Merci</h1>
+  <p class="lead up" style="--d:2; color:#D9D2F0; font-size:32px; max-width:1200px;">Quatre agents qui <b style="color:#fff">comprennent</b> les pages et se répartissent le travail, un code qui <b style="color:#fff">vérifie</b> chaque produit : souple comme une IA, fiable comme un programme.</p>
+  <div class="row up" style="--d:3; gap:14px; justify-content:center;">
+    <span class="tag pass" style="font-size:16px; padding:8px 16px;">Système multi-agent</span>
+    <span class="tag blue" style="font-size:16px; padding:8px 16px;">LangGraph</span>
+    <span class="tag warn" style="font-size:16px; padding:8px 16px;">Garde-fou anti-hallucination</span>
+  </div>
+  <p class="up" style="--d:4; font:700 30px var(--head); color:#FBBF24; margin:10px 0 0;">Questions ?</p>
+  <aside class="notes" data-title="Fin" data-time="15 s">
+    <p>En résumé : les agents comprennent et se répartissent le travail, le code vérifie. Merci pour votre attention, nous sommes prêts pour vos questions.</p>
+    <p class="np-tip">Questions probables :
+      <b>Pourquoi plusieurs agents plutôt qu’un seul ?</b> Chacun a un prompt court et un rôle clair ; les appels sont indépendants (pas d’historique qui grossit) ; un agent contrôle le travail d’un autre ; chaque agent a le modèle adapté à sa tâche.
+      <b>Comment les agents communiquent-ils ?</b> Par un état partagé (tableau noir) dans LangGraph et par des messages : chaque agent indique à qui il passe la main. Le graphe fixe les transitions autorisées.
+      <b>Le garde-fou garantit-il de tout récupérer ?</b> Non : il garantit que ce qui est retenu est exact. Un produit oublié par le modèle reste oublié.
+      <b>Pourquoi Groq et gpt-oss ?</b> Modèles open-source gratuits et rapides, bons pour l’appel d’outils ; le petit modèle a un quota séparé.
+      <b>Est-ce légal ?</b> robots.txt, pause entre requêtes, limite de pages, aucune donnée personnelle ; les sites qui refusent les robots ne sont jamais contournés. Les tests de scraping sont faits sur un site d’entraînement.</p>
+  </aside>
+</section>
+
+</div>
+
+<div class="bar" id="bar"></div>
+<div class="count" id="count"></div>
+<div class="help" id="help">← → naviguer · F plein écran · N notes</div>
+<div class="notes-panel" id="notes" hidden>
+  <div class="np-head"><span><b id="np-title"></b> &nbsp;<span id="np-pos"></span></span><span id="np-time"></span><span>N : masquer</span></div>
+  <div class="np-body" id="np-body"></div>
+</div>
+
+<script>
+(() => {
+  const stage = document.getElementById("stage");
+  const slides = [...document.querySelectorAll(".slide")];
+  const bar = document.getElementById("bar");
+  const count = document.getElementById("count");
+  const notes = document.getElementById("notes");
+  let current = 0;
+
+  function fit() {
+    const height = notes.hidden ? innerHeight : innerHeight - notes.offsetHeight;
+    stage.style.setProperty("--s", Math.min(innerWidth / 1600, height / 900));
+    stage.style.top = (height / 2) + "px";
+  }
+
+  function renderNotes() {
+    const aside = slides[current].querySelector("aside.notes");
+    document.getElementById("np-title").textContent = aside ? aside.dataset.title : "";
+    document.getElementById("np-pos").textContent = (current + 1) + " / " + slides.length;
+    document.getElementById("np-time").textContent = aside ? "≈ " + aside.dataset.time : "";
+    const body = document.getElementById("np-body");
+    body.innerHTML = aside ? aside.innerHTML : "";
+    body.scrollTop = 0;
+  }
+
+  function toggleNotes() {
+    notes.hidden = !notes.hidden;
+    fit();
+    try { localStorage.setItem("presentation-notes", notes.hidden ? "0" : "1"); } catch (e) { /* stockage indisponible */ }
+  }
+
+  function countUp(slide) {
+    slide.querySelectorAll("[data-count]").forEach(el => {
+      const target = Number(el.dataset.count);
+      const start = performance.now() + 300;
+      el.textContent = "0";
+      const step = now => {
+        const t = Math.max(0, Math.min(1, (now - start) / 1200));
+        el.textContent = Math.round(target * (1 - Math.pow(1 - t, 3)));
+        if (t < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }
+
+  function show(index) {
+    index = Math.max(0, Math.min(slides.length - 1, index));
+    slides[current].classList.remove("active");
+    current = index;
+    const slide = slides[current];
+    void slide.offsetWidth;            // rejoue les animations CSS
+    slide.classList.add("active");
+    countUp(slide);
+    bar.style.width = ((current + 1) / slides.length * 100) + "%";
+    count.textContent = current + 1;
+    renderNotes();
+    history.replaceState(null, "", "#" + (current + 1));
+  }
+
+  document.addEventListener("keydown", e => {
+    if (["ArrowRight", "ArrowDown", "PageDown", " ", "Enter"].includes(e.key)) { e.preventDefault(); show(current + 1); }
+    else if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); show(current - 1); }
+    else if (e.key === "Home") show(0);
+    else if (e.key === "End") show(slides.length - 1);
+    else if (e.key === "n" || e.key === "N") toggleNotes();
+    else if (e.key === "f" || e.key === "F") {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.(); else document.exitFullscreen?.();
+    }
+  });
+  notes.addEventListener("click", e => e.stopPropagation());
+  notes.addEventListener("touchend", e => e.stopPropagation());
+  document.addEventListener("click", e => show(current + (e.clientX > innerWidth / 3 ? 1 : -1)));
+  let touchX = null;
+  document.addEventListener("touchstart", e => { touchX = e.touches[0].clientX; }, { passive: true });
+  document.addEventListener("touchend", e => {
+    if (touchX === null) return;
+    const dx = e.changedTouches[0].clientX - touchX;
+    if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+    touchX = null;
+  });
+  addEventListener("resize", fit);
+  setTimeout(() => document.getElementById("help").style.opacity = 0, 4000);
+
+  try { notes.hidden = localStorage.getItem("presentation-notes") !== "1"; } catch (e) { notes.hidden = true; }
+  fit();
+  const start = parseInt(location.hash.slice(1), 10);
+  slides[0].classList.add("active");
+  show(Number.isFinite(start) ? start - 1 : 0);
+})();
+</script>
+</body>
+</html>

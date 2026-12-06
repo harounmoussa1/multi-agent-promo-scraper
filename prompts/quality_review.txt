@@ -1,0 +1,11 @@
+Tu es le Contrôleur qualité d'un système multi-agent. Produit recherché : « {product} »
+
+Voici les offres trouvées (numéro | prix | site | nom de l'offre).
+Classe chaque offre DOUTEUSE dans une catégorie (n'indique pas les offres qui sont bien ce produit) :
+- autre_modele : un autre modèle (ex : « Pro » ou « Max » alors qu'on cherche le modèle de base) ;
+- autre_capacite : une autre capacité, seulement si la recherche en précise une ;
+- pack_ou_lot : le produit vendu avec des jeux ou des accessoires en plus, ou un lot ;
+- accessoire : un accessoire seul ou une pièce détachée ;
+- variante_non_precisee : une variante que la recherche ne précise pas (édition standard ou
+  numérique, couleur, châssis, région, version du modèle). C'est le MÊME produit.
+Réponds uniquement en appelant l'outil review_offers.

@@ -1,0 +1,686 @@
+% Rapport du projet ScrapAgent - Module Intelligence Artificielle - ENISo 2026-2027
+% Compilation : pdflatex rapport.tex (deux fois, pour la table des matieres) ou Overleaf.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec}  % XeLaTeX / LuaLaTeX / Tectonic : polices Unicode (œ, …)
+\fi
+\usepackage[french]{babel}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+% ---------- couleurs (identite visuelle de la presentation) ----------
+\definecolor{violet}{HTML}{7C3AED}
+\definecolor{nuit}{HTML}{17122E}
+\definecolor{ambre}{HTML}{D97706}
+\definecolor{vert}{HTML}{16A34A}
+\definecolor{rouge}{HTML}{DC2626}
+\definecolor{gris}{HTML}{776F8F}
+\definecolor{fondcode}{HTML}{F3F0FB}
+\definecolor{lilas}{HTML}{EDE9FE}
+\definecolor{vertclair}{HTML}{DCFCE7}
+\definecolor{grisclair}{HTML}{F1EFF6}
+
+\titleformat{\section}{\Large\bfseries\color{nuit}}{\color{violet}\thesection}{0.8em}{}
+\titleformat{\subsection}{\large\bfseries\color{nuit}}{\color{violet}\thesubsection}{0.6em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{gris} ScrapAgent}
+\fancyhead[R]{\small\color{gris} Module Intelligence Artificielle -- ENISo}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\setlength{\headheight}{14pt}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+
+% ---------- code ----------
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{fondcode},
+  frame=leftline, framerule=2pt, rulecolor=\color{violet},
+  xleftmargin=8pt, framexleftmargin=6pt,
+  keywordstyle=\color{violet}\bfseries,
+  commentstyle=\color{gris}\itshape,
+  stringstyle=\color{vert},
+  showstringspaces=false, breaklines=true, columns=fullflexible, keepspaces=true,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {ê}{{\^e}}1 {à}{{\`a}}1 {â}{{\^a}}1
+           {ç}{{\c{c}}}1 {ô}{{\^o}}1 {î}{{\^i}}1 {ù}{{\`u}}1 {û}{{\^u}}1
+           {É}{{\'E}}1 {«}{{\guillemotleft}}1 {»}{{\guillemotright}}1 {→}{{$\rightarrow$}}1
+}
+
+\tikzset{
+  boite/.style={draw=#1!70!black, fill=#1!12, rounded corners=6pt, thick,
+                minimum height=1.1cm, minimum width=2.4cm, align=center, font=\small},
+  boite/.default=gray,
+  fleche/.style={-{Stealth[length=3mm]}, thick, color=gray!70!black},
+}
+
+\newcommand{\code}[1]{\texttt{#1}}
+
+\begin{document}
+
+% =====================================================================
+% Page de garde
+% =====================================================================
+\begin{titlepage}
+  \thispagestyle{empty}
+  \centering
+  \includegraphics[height=3cm]{logo-eniso.png}\par\vspace{0.4cm}
+  {\large\bfseries École Nationale d'Ingénieurs de Sousse\par}
+  \vspace{0.2cm}
+  {\color{gris} Module Intelligence Artificielle\par}
+  \vspace{2.8cm}
+
+  {\color{violet}\rule{0.8\textwidth}{1.2pt}\par}
+  \vspace{0.6cm}
+  {\fontsize{40}{46}\selectfont\bfseries\color{nuit} Scrap\textcolor{violet}{Agent}\par}
+  \vspace{0.5cm}
+  {\Large Un système multi-agent de scraping e-commerce\\ qui vérifie chaque donnée qu'il extrait\par}
+  \vspace{0.6cm}
+  {\color{violet}\rule{0.8\textwidth}{1.2pt}\par}
+  \vspace{0.4cm}
+  {\large Rapport de projet de module\par}
+
+  \vfill
+  \begin{tabular}{@{}l@{\hspace{3cm}}l@{}}
+    \textbf{Réalisé par :} & \textbf{Encadré par :} \\[4pt]
+    Haroun \textsc{Moussa} & M. Walid \textsc{Chainbi} \\
+    Helmi \textsc{Soudana} & \\
+  \end{tabular}
+
+  \vspace{2cm}
+  {\color{gris} Année universitaire 2026--2027\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section*{Introduction générale}
+\addcontentsline{toc}{section}{Introduction générale}
+% =====================================================================
+
+Les boutiques en ligne publient chaque jour des milliers de prix. Les récupérer
+automatiquement sert à la veille tarifaire, à la comparaison de boutiques ou à la
+constitution de catalogues. Cette opération, appelée \emph{web scraping}, repose
+traditionnellement sur des scripts écrits à la main pour chaque site : ils
+indiquent, par des sélecteurs CSS, où se trouvent le nom, le prix ou la note
+d'un produit. Ces scripts sont coûteux à écrire et cassent au moindre changement
+de mise en page.
+
+Les grands modèles de langage (LLM) offrent une alternative séduisante : ils savent
+lire n'importe quelle page et en comprendre la structure. Mais ils ont un défaut
+majeur pour cette tâche : ils peuvent \emph{halluciner}, c'est-à-dire produire des
+données plausibles mais fausses.
+
+Ce projet, \textbf{ScrapAgent}, répond à la question suivante : \emph{comment profiter
+de la souplesse d'un LLM tout en gardant la fiabilité d'un programme classique ?}
+Notre réponse tient en une phrase : \textbf{les agents proposent, le code vérifie}.
+Nous avons construit un \textbf{système multi-agent} : quatre agents spécialisés,
+chacun avec son rôle et son propre LLM, qui coopèrent pour répondre à une demande
+écrite en langage naturel. Ils savent scraper un site e-commerce entier ou comparer
+le prix d'un produit entre plusieurs boutiques, sans aucun sélecteur écrit à la main ;
+chaque donnée proposée par un LLM est contrôlée par du code avant d'être retenue.
+
+Ce rapport présente d'abord le contexte et la problématique (section~\ref{sec:contexte}),
+puis les notions du cours mobilisées (section~\ref{sec:notions}). Il décrit ensuite
+l'architecture du système (section~\ref{sec:archi}) et la réalisation de chacun des
+agents (section~\ref{sec:real}), avant de présenter les résultats obtenus
+(section~\ref{sec:resultats}).
+
+% =====================================================================
+\section{Contexte et problématique}\label{sec:contexte}
+% =====================================================================
+
+\subsection{Le scraping classique et ses limites}
+
+Un scraper classique télécharge le HTML d'une page puis y cherche des éléments
+précis, par exemple \code{div.thumbnail} pour une carte produit et \code{h4.price}
+pour son prix. Cette approche est rapide et exacte, mais présente trois limites :
+\begin{itemize}
+  \item \textbf{Fragilité} : si le site renomme \code{div.price} en \code{span.cost},
+        le script renvoie zéro produit sans signaler d'erreur.
+  \item \textbf{Coût} : chaque site demande son propre script ; cent boutiques,
+        cent scrapers à écrire et à maintenir.
+  \item \textbf{Sites dynamiques} : de nombreuses boutiques chargent leurs produits
+        en JavaScript ; le HTML téléchargé est alors vide de produits.
+\end{itemize}
+
+\subsection{Le LLM seul : souple mais peu fiable}
+
+Confier directement la page à un LLM résout la fragilité : le modèle reconnaît un
+produit quelle que soit la mise en page. Pendant nos premiers tests, nous avons
+toutefois observé deux types d'erreurs graves :
+\begin{itemize}
+  \item des \textbf{URL inventées}, plausibles mais absentes de la page ;
+  \item des \textbf{prix décalés} : le modèle attribue à un produit le prix de son voisin.
+\end{itemize}
+Le modèle se trompait aussi dans ses propres résumés (prix moyen, produit le moins cher).
+Ces erreurs sont silencieuses : rien dans le fichier exporté ne les signale.
+
+\subsection{Un seul agent pour tout faire ?}
+
+Nos premières versions reposaient sur un agent unique qui devait tout faire : choisir
+les pages, lire les produits, s'auto-contrôler et s'arrêter au bon moment. Son prompt
+devenait long, son historique grossissait à chaque page, et une seule erreur de
+raisonnement compromettait toute l'exécution. Ces difficultés nous ont conduits à
+répartir le travail entre plusieurs agents spécialisés.
+
+\subsection{Objectifs du projet}
+
+Nous nous sommes fixé les objectifs suivants :
+\begin{enumerate}
+  \item comprendre une \emph{demande en langage naturel} et choisir seul la mission :
+        scraper un site ou comparer des prix ;
+  \item extraire les produits (nom, prix, devise, note, nombre d'avis, description,
+        disponibilité, URL) \emph{sans sélecteur écrit à la main} ;
+  \item garantir que chaque produit retenu est \emph{réellement écrit sur la page} ;
+  \item comparer les prix d'un produit entre plusieurs boutiques et comparateurs ;
+  \item fonctionner avec des LLM open-source gratuits, donc avec un quota limité ;
+  \item respecter les règles d'un scraping responsable.
+\end{enumerate}
+
+% =====================================================================
+\section{Notions du cours mobilisées}\label{sec:notions}
+% =====================================================================
+
+\subsection{L'agent intelligent}
+
+Un agent est une entité qui \emph{perçoit} son environnement, \emph{raisonne} et
+\emph{agit} sur lui pour atteindre un but. Dans notre projet :
+\begin{itemize}
+  \item l'\textbf{environnement} est le web : sites e-commerce, moteurs de recherche ;
+  \item les \textbf{perceptions} sont le texte et le HTML des pages lues ;
+  \item les \textbf{actions} sont l'ouverture de pages, l'extraction et la validation de produits ;
+  \item le \textbf{but} est fixé par une demande en langage naturel
+        (« Où acheter une PS5 Slim le moins cher ? »).
+\end{itemize}
+Le raisonnement est confié à deux LLM open-source, \code{gpt-oss-120b} et
+\code{gpt-oss-20b}, hébergés par Groq. Un agent n'est donc pas seulement un LLM :
+c'est un LLM, un rôle, des outils et des règles qui encadrent ses décisions.
+
+\subsection{Le système multi-agent}
+
+Un \textbf{système multi-agent} est composé de plusieurs agents autonomes qui
+\emph{coopèrent} pour atteindre un but commun qu'aucun d'eux n'atteindrait aussi
+bien seul. Trois notions le caractérisent :
+\begin{itemize}
+  \item la \textbf{spécialisation} : chaque agent a un rôle, des compétences (ses outils)
+        et des responsabilités limitées ;
+  \item la \textbf{communication} : les agents échangent des informations et des messages ;
+  \item la \textbf{coordination} : une organisation décide qui agit, quand et sur quoi.
+\end{itemize}
+
+Nous avons retenu une organisation \textbf{hiérarchique} : un agent \emph{superviseur},
+l'Orchestrateur, planifie la mission et délègue le travail à trois agents spécialisés.
+Les agents communiquent par un \textbf{état partagé}, à la manière d'un \emph{tableau
+noir} (\emph{blackboard}) où chacun lit ce dont il a besoin et écrit ce qu'il a produit,
+et par des \textbf{messages} adressés à un autre agent. Chaque message indique l'agent
+qui reçoit la main : c'est le principe du \emph{handoff} (passage de relais).
+
+Cette organisation a trois avantages par rapport à un agent unique : des prompts
+courts et ciblés, des appels au LLM indépendants (pas d'historique qui grossit), et la
+possibilité de donner à chaque agent le modèle adapté à sa tâche.
+
+\subsection{Le \emph{function calling}}
+
+Les agents n'accèdent jamais eux-mêmes au web. On décrit au LLM un outil par un schéma
+JSON (nom, rôle, paramètres) et on l'oblige à répondre en l'appelant ; sa réponse est
+donc une donnée structurée que notre code lit et contrôle. Par exemple, l'Extracteur
+reçoit une partie de page et répond :
+
+\begin{lstlisting}[language=Python]
+report_page(products=[{"name": "Laptop X", "price": 1099.99,
+                       "currency": "USD", "url": "https://.../product/31"}])
+\end{lstlisting}
+
+Cette médiation est essentielle pour notre approche : puisque chaque décision d'un
+agent passe par notre code, c'est là que nous plaçons les contrôles.
+
+\subsection{Le graphe d'états}
+
+La coordination est décrite par un \textbf{graphe d'états} (bibliothèque LangGraph) :
+chaque agent est un \emph{nœud}, les nœuds partagent un \emph{état}, et des
+\emph{arêtes conditionnelles} choisissent le nœud suivant selon cet état. Le graphe
+fixe aussi les transitions autorisées : l'Extracteur, par exemple, ne peut passer la
+main qu'au Contrôleur qualité. Le comportement du système reste ainsi prévisible et
+testable, même si chaque agent prend ses propres décisions.
+
+\subsection{Hallucination et vérification}
+
+Une hallucination est une sortie plausible mais non fondée sur les données d'entrée.
+Plutôt que d'espérer que le modèle ne se trompe pas, nous la traitons comme un risque
+à \emph{contrôler} : toute sortie d'un LLM est confrontée aux données réelles (le texte
+et le HTML de la page) par des règles déterministes, sans IA. En cas d'erreur, le
+Contrôleur qualité renvoie à l'Extracteur une explication précise pour qu'il se corrige :
+c'est une boucle de rétroaction (\emph{feedback}) entre deux agents.
+
+% =====================================================================
+\section{Conception et architecture}\label{sec:archi}
+% =====================================================================
+
+\subsection{Les quatre agents}
+
+Le tableau~\ref{tab:agents} présente les quatre agents. Pour chacun, nous avons
+séparé ce qui relève du jugement (confié au LLM) de ce qui doit être garanti
+(assuré par le code).
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.6cm}XX@{}}
+\toprule
+\textbf{Agent} & \textbf{Ce qu'il décide (LLM)} & \textbf{Ce que le code garantit} \\
+\midrule
+\textbf{Orchestrateur} \newline {\footnotesize\code{gpt-oss-20b}} &
+  Comprend la demande : mission (scraping ou comparaison), portée (une liste ou tout
+  le site), produit, pays. Juge le bilan : terminer ou demander une autre stratégie. &
+  URL jamais inventée ; pays et devise connus ; une seule nouvelle stratégie au plus. \\
+\textbf{Navigateur} \newline {\footnotesize\code{gpt-oss-120b}} &
+  Choisit les catégories dans les menus d'un site ; classe les boutiques et
+  comparateurs parmi les résultats de recherche. &
+  Seules les URL présentes sont suivies ; pagination et sous-catégories suivies par le
+  code ; \code{robots.txt}, politesse, limite de pages ; boutiques de réserve. \\
+\textbf{Extracteur} \newline {\footnotesize\code{gpt-oss-120b}} &
+  Apprend les sélecteurs CSS d'un site ; lit les pages sans données structurées ;
+  corrige les produits refusés. &
+  Méthode la moins chère d'abord (JSON-LD, meta, CSS, LLM) ; sélecteurs testés
+  avant d'être adoptés. \\
+\textbf{Contrôleur qualité} \newline {\footnotesize\code{gpt-oss-20b}} &
+  Classe les offres douteuses (autre modèle, pack, accessoire) ; rédige le rapport. &
+  Garde-fou anti-hallucination ; doublons, prix aberrants, conversion, classement et
+  statistiques calculés par le code. \\
+\bottomrule
+\end{tabularx}
+\caption{Les quatre agents de ScrapAgent.}\label{tab:agents}
+\end{table}
+
+L'Orchestrateur et le Contrôleur qualité font des tâches courtes (comprendre une
+phrase, classer une liste, rédiger quelques phrases) : un modèle plus léger leur
+suffit, et son quota Groq est séparé de celui du modèle principal.
+
+\subsection{Coordination des agents}
+
+La figure~\ref{fig:graphe} montre le graphe qui relie les agents. Le Contrôleur qualité
+y apparaît deux fois, car il a deux rôles : contrôler chaque lot de produits pendant la
+mission, puis analyser l'ensemble et rédiger le rapport à la fin.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=1cm]
+  \node[boite=violet, minimum width=3.4cm] (o) at (0,0) {\textbf{Orchestrateur}\\planifie, juge le bilan};
+  \node[boite=cyan, minimum width=3.2cm] (n) at (-4.6,-2.6) {\textbf{Navigateur}\\choisit et charge les pages};
+  \node[boite=orange, minimum width=3.2cm] (e) at (0,-2.6) {\textbf{Extracteur}\\produits ou offres};
+  \node[boite=green, minimum width=3.2cm] (q) at (0,-5.2) {\textbf{Contrôleur qualité}\\contrôle du lot};
+  \node[boite=green, minimum width=3.2cm] (r) at (4.6,-2.6) {\textbf{Contrôleur qualité}\\analyse et rapport};
+  \node[boite=black, minimum width=1.6cm] (f) at (4.6,-5.2) {fin};
+  \draw[fleche] (o.west) -| node[above, pos=0.25, font=\footnotesize]{mission, stratégie} ([xshift=-6mm]n.north);
+  \draw[fleche] ([xshift=6mm]n.north) |- node[below, pos=0.75, font=\footnotesize]{plus de pages} ([yshift=-3mm]o.west);
+  \draw[fleche] (n) -- node[above, font=\footnotesize]{page} (e);
+  \draw[fleche] (e) -- node[right, font=\footnotesize]{candidats} (q);
+  \draw[fleche, color=rouge] (q.east) to[bend right=50] node[right, font=\footnotesize]{à corriger} (e.east);
+  \draw[fleche, color=violet] (q.west) -| node[below, pos=0.3, font=\footnotesize]{page suivante} (n.south);
+  \draw[fleche] (o.east) -| node[above, pos=0.25, font=\footnotesize]{terminé} (r.north);
+  \draw[fleche] (r) -- (f);
+\end{tikzpicture}
+\caption{Le graphe de coordination des quatre agents (LangGraph).}\label{fig:graphe}
+\end{figure}
+
+Après chaque tour, un agent renvoie seulement ce qu'il a modifié dans l'état partagé
+(la page en cours, les produits candidats, les produits validés\ldots), le nom de
+l'agent à qui il passe la main, et un message pour lui. Voici un extrait réel des
+échanges lors d'une comparaison de prix :
+
+\begin{lstlisting}
+Orchestrateur → Navigateur : mission : trouver les boutiques qui vendent
+    « PS5 Slim » (France, prix en EUR).
+Navigateur → Extracteur : 14 pages retenues sur 18 résultats (j'en lirai 14 au plus).
+Extracteur → Contrôleur qualité : 8 candidat(s) sur prixtracker.fr (lecture par le LLM).
+Contrôleur qualité → Navigateur : 8 offre(s) retenue(s).
+Navigateur → Orchestrateur : plus de page à visiter (14 pages vues).
+Orchestrateur → Contrôleur qualité : 14 résultat(s) validé(s), mission terminée.
+\end{lstlisting}
+
+\subsection{Organisation du code}
+
+Le projet est écrit en Python et organisé en couches ; le tableau~\ref{tab:modules}
+résume le rôle de chaque dossier.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\textbf{Dossier} & \textbf{Rôle} \\
+\midrule
+\code{agents/} & Les quatre agents (\code{orchestrator}, \code{navigator}, \code{extractor},
+                 \code{quality\_controller}) et ce qu'ils ont en commun (\code{base}) \\
+\code{graph/} & L'état partagé et le graphe LangGraph qui relie les agents \\
+\code{prompts/} & Les prompts des agents, en fichiers texte \\
+\code{services/} & Outils des agents : lecture des pages (HTTP, Playwright), extraction (JSON-LD,
+                   meta, CSS, client LLM), découverte (sitemap, liens, pagination), validation
+                   (garde-fou), comparaison de prix, export JSON/CSV \\
+\code{models/} & Modèle de données \code{Product}, résultat d'une mission, statistiques \\
+\code{core/} & Paramètres, suivi en direct, messages d'erreur de l'API \\
+\code{app/} & Interface web Streamlit et ligne de commande \\
+\code{tests/} & Tests unitaires et d'intégration, avec un faux web et un faux LLM \\
+\bottomrule
+\end{tabularx}
+\caption{Organisation du code.}\label{tab:modules}
+\end{table}
+
+\subsection{Modèle de données}
+
+Chaque produit est un objet Pydantic \code{Product}. Seul le nom est obligatoire ; les
+autres champs (prix, devise, note, nombre d'avis, catégorie, description,
+disponibilité, URL) sont optionnels. Des validateurs convertissent les valeurs
+textuelles renvoyées par le modèle : \code{"\$1,099.99"} devient \code{1099.99}, et
+\code{"1 169,000 DT"} devient \code{1169.0} (virgule décimale à l'européenne).
+Un produit mal formé est rejeté avant même le garde-fou.
+
+\subsection{Technologies}
+
+\begin{itemize}
+  \item \textbf{Groq} et les modèles open-source \code{gpt-oss-120b} et \code{gpt-oss-20b}
+        (API compatible OpenAI, \emph{function calling}) ;
+  \item \textbf{LangGraph} pour le graphe de coordination des agents ;
+  \item \textbf{requests} et \textbf{BeautifulSoup} pour lire les pages, \textbf{Playwright}
+        pour les sites chargés en JavaScript ;
+  \item \textbf{Pydantic} pour la validation, \textbf{pandas} pour l'export CSV ;
+  \item \textbf{Streamlit} pour l'interface web ; \textbf{ddgs} et SerpAPI pour la recherche web ;
+  \item \textbf{unittest} pour les tests automatisés.
+\end{itemize}
+
+% =====================================================================
+\section{Réalisation}\label{sec:real}
+% =====================================================================
+
+\subsection{L'Orchestrateur}
+
+L'Orchestrateur intervient deux fois. Au début, il lit la demande et appelle
+l'outil \code{make\_plan} : mission (\code{scrape} ou \code{compare}), URL de départ,
+portée (\code{listing} : suivre la pagination d'une page ; \code{site} : explorer tout
+le site), produit et pays. Pour « Où acheter une PS5 Slim ? », il produit par exemple :
+\begin{lstlisting}
+{"mission": "compare", "product": "PS5 Slim", "country": "FR",
+ "reason": "L'utilisateur cherche le meilleur prix d'une PS5 Slim."}
+\end{lstlisting}
+Le code vérifie ce plan : une URL n'est acceptée que si l'utilisateur l'a réellement
+écrite, le pays et la devise doivent être connus, et sans réponse exploitable du LLM
+une règle simple prend le relais (URL donnée : scraping ; sinon : comparaison).
+
+À la fin, quand le Navigateur n'a plus de pages, l'Orchestrateur reçoit le bilan
+(pages vues, résultats validés par méthode, erreurs) et décide avec l'outil
+\code{decide} : terminer, ou demander une autre stratégie si le résultat est
+insuffisant (explorer tout le site, traiter la page de départ comme une simple liste,
+chercher d'autres boutiques). Le code limite cette relance à une seule fois.
+
+\subsection{Le Navigateur}
+
+Le Navigateur décide \emph{quelles} pages visiter, puis les charge une à une.
+
+\paragraph{Scraper un site.} Pour une simple liste, il part de l'URL donnée et suit la
+pagination. Pour tout le site, il cherche d'abord un \code{sitemap.xml} ; s'il mène à des
+fiches produit contenant des données structurées JSON-LD (schema.org), toutes ces
+fiches sont mises en file \emph{sans appel au LLM}. Sinon, le LLM reçoit la liste des
+liens de la page d'accueil et choisit les catégories de produits, en un seul appel.
+Seules les URL réellement présentes dans cette liste sont gardées. Le code suit ensuite
+tout seul la pagination et les sous-catégories (jusqu'à trois niveaux).
+
+\paragraph{Comparer des prix.} Le Navigateur cherche le produit sur le web (Google via
+SerpAPI, complété par des moteurs gratuits), filtre les résultats par pays et écarte les
+encyclopédies, réseaux sociaux et articles. Le LLM classe ensuite les pages restantes,
+de la plus prometteuse à la moins prometteuse : fiches produit, pages de boutiques et
+comparateurs de prix, qui listent les offres de nombreux vendeurs.
+
+Deux mécanismes augmentent le nombre de boutiques réellement lues :
+\begin{itemize}
+  \item \textbf{les pages de réserve} : le Navigateur retient deux fois plus de pages
+        que nécessaire ; si une boutique refuse les robots (erreur 403), la suivante
+        prend sa place, jusqu'à atteindre le nombre de boutiques demandé ;
+  \item \textbf{la mémoire des refus} : un site qui refuse les robots est mémorisé
+        pendant 30 jours et n'occupe plus de place dans les recherches suivantes.
+        Ces sites ne sont pas contournés : leur refus est respecté.
+\end{itemize}
+
+\subsection{L'Extracteur}\label{sec:extracteur}
+
+L'Extracteur traite chaque page avec la méthode la moins coûteuse qui fonctionne :
+\begin{enumerate}
+  \item \textbf{JSON-LD} : données schema.org écrites par le site lui-même, gratuites et exactes ;
+  \item \textbf{balises meta} (Open Graph, microdata), pour le prix d'une fiche produit ;
+  \item \textbf{sélecteurs CSS appris} : le LLM écrit le scraper une fois, le code l'applique partout ;
+  \item \textbf{lecture par le LLM}, en dernier recours, partie par partie.
+\end{enumerate}
+
+\paragraph{Le LLM écrit le scraper.} Sur la première page de liste d'un site, le LLM
+reçoit un extrait compacté du HTML et propose des sélecteurs CSS : la carte produit, le
+lien, le prix, et facultativement la note, les avis, la description et la disponibilité.
+Par exemple :
+\begin{lstlisting}
+{"card": "div.thumbnail", "link": "a.title", "price": "h4.price",
+ "rating": "p[data-rating]@data-rating"}
+\end{lstlisting}
+L'Extracteur teste lui-même ces sélecteurs : il les applique et soumet les produits
+obtenus au garde-fou. Ils ne sont adoptés que si au moins 80\,\% des cartes trouvées
+sont validées et si au moins 80\,\% des produits validés ont un prix. Sinon, le LLM
+reçoit le détail des échecs et corrige, trois essais au maximum. Une fois adoptés, les
+sélecteurs s'appliquent à toutes les autres pages sans aucun appel au LLM.
+
+\paragraph{Les comparateurs de prix.} Un comparateur publie souvent un seul prix en
+JSON-LD (le « à partir de »), alors que sa page affiche les offres d'une dizaine de
+vendeurs. Quand une page n'a qu'un prix structuré mais en affiche beaucoup,
+l'Extracteur la lit donc aussi avec le LLM, qui renvoie une offre par vendeur.
+
+\subsection{Le Contrôleur qualité et le garde-fou}\label{sec:gardefou}
+
+Le garde-fou est le cœur du projet. Pour chaque produit proposé par l'Extracteur, le
+Contrôleur qualité vérifie trois points, uniquement avec des règles déterministes :
+
+\begin{enumerate}
+  \item \textbf{Le nom} apparaît-il dans la page lue ? Sinon : « produit inventé ? ».
+  \item \textbf{Le lien} \code{[nom](url)} existe-t-il tel quel ? Si l'URL existe ailleurs
+        sur la page, c'est celle d'un autre produit ; si elle n'existe nulle part,
+        elle a été inventée.
+  \item \textbf{Le prix} correspond-il à celui affiché pour ce produit ?
+\end{enumerate}
+
+Pour le troisième point, une simple recherche du prix dans la page ne suffit pas :
+le prix décalé du produit voisin y figure aussi. Lors de la conversion du HTML en
+texte, le code construit donc une \textbf{carte des prix} : pour chaque prix trouvé,
+il remonte l'arbre HTML jusqu'à la fiche produit qui le contient et note
+« URL du produit $\rightarrow$ prix ». Le prix proposé est comparé à cette carte, à un
+centime près. Si la mise en page ne permet pas de construire la carte, le code
+prend le prix le plus proche du lien du produit dans le texte.
+
+\paragraph{Exemple.} Sur une page, le « Laptop X » est affiché à 1\,099,99~\$.
+L'Extracteur propose 1\,149,99~\$, le prix du produit voisin. Le nom et le lien sont
+corrects, mais la carte des prix indique 1\,099,99 pour ce lien. Le produit est
+refusé et le Contrôleur qualité renvoie la main à l'Extracteur avec le message :
+\begin{lstlisting}
+Ces produits ont été REFUSÉS car ils ne correspondent pas au texte.
+- Laptop X : le prix affiché pour ce produit est 1099.99, pas 1149.99
+\end{lstlisting}
+L'Extracteur relit la partie de page concernée et renvoie le produit corrigé, qui est
+accepté. Un produit dont le nom n'existe pas sur la page n'est pas renvoyé : il a été
+inventé, il n'y a rien à corriger.
+
+\paragraph{En comparaison de prix,} une offre lue par le LLM n'est gardée que si son nom,
+son prix et son vendeur sont écrits sur la page. Un filtre de pertinence écarte ensuite
+les mauvais modèles et les accessoires : tous les nombres et références de la recherche
+doivent figurer dans le nom de l'offre (un « iPhone 13 » n'est pas un « iPhone 15 »).
+
+\paragraph{Analyse finale.} À la fin de la mission, le Contrôleur qualité :
+\begin{itemize}
+  \item retire les doublons (même vendeur, même prix, vu sur deux comparateurs) et les
+        prix anormalement bas (moins de 35\,\% de la médiane : accessoire, mensualité) ;
+  \item demande au LLM de \textbf{classer} les offres douteuses dans une catégorie :
+        autre modèle, autre capacité, pack ou lot, accessoire, ou variante non précisée.
+        Le code n'écarte que les quatre premières catégories : une édition numérique
+        ou une autre couleur reste le même produit si la demande ne la précise pas ;
+  \item convertit les devises (taux du jour) et classe les offres : en stock d'abord,
+        puis du moins cher au plus cher ;
+  \item calcule les statistiques (prix minimum, maximum, moyen, produit le mieux noté),
+        exporte les résultats en JSON et CSV et fait rédiger un court rapport au LLM,
+        qui recopie ces chiffres sans les calculer.
+\end{itemize}
+
+\subsection{Travailler avec un quota gratuit}
+
+L'offre gratuite de Groq limite l'usage à environ 8\,000 tokens par minute et par
+modèle, et impose un quota par jour. Une page de boutique en représente vite plusieurs
+milliers. Plusieurs mécanismes permettent de rester dans ces limites :
+\begin{itemize}
+  \item chaque agent a son \textbf{propre client LLM} avec un \textbf{régulateur de débit} :
+        il estime la taille de chaque requête (environ quatre caractères par token) et
+        fait une pause si elle dépasserait le quota de la minute ;
+  \item les \textbf{appels sont indépendants} : chaque agent n'envoie que ce dont il a
+        besoin (une partie de page, une liste de liens), sans historique ;
+  \item les pages sont \textbf{découpées} en parties d'environ 1\,500 tokens ;
+  \item les agents légers utilisent \code{gpt-oss-20b}, dont le quota est séparé, et un
+        agent passe automatiquement sur ce modèle quand le quota du jour de
+        \code{gpt-oss-120b} est épuisé ;
+  \item la méthode la moins chère d'abord : le LLM n'est appelé que si les données
+        structurées et les sélecteurs appris ne suffisent pas.
+\end{itemize}
+
+\subsection{Interfaces, tests et scraping responsable}
+
+ScrapAgent s'utilise depuis une interface web Streamlit ou en ligne de commande. Dans
+l'interface, on écrit la demande ; la carte de chaque agent s'illumine quand il
+travaille et le fil de leurs messages défile en direct, puis le rapport, les chiffres
+clés et le tableau des résultats s'affichent. En ligne de commande :
+\begin{lstlisting}
+python -m app.cli "Récupère tous les laptops" --url <URL du site> --pages 5
+python -m app.cli "Où acheter une PS5 Slim le moins cher ?" --country FR --sites 14
+\end{lstlisting}
+
+Le projet compte 21 tests automatisés. Les tests d'intégration font tourner les quatre
+agents de bout en bout avec un \textbf{faux web} (pages HTML de test) et un \textbf{faux
+LLM} (réponses préparées), sans réseau ni quota : ils vérifient par exemple que le
+Contrôleur qualité renvoie un prix décalé à l'Extracteur, ou qu'une boutique bloquée est
+remplacée par une boutique de réserve.
+
+Le scraping est encadré par des règles de politesse : vérification du
+\code{robots.txt} avant chaque page en mode scraping, pause d'une seconde entre deux
+requêtes sur le même site, nombre de pages limité, sites qui refusent les robots
+respectés et évités, aucune collecte de données personnelles. Les tests de scraping ont
+été réalisés sur un site d'entraînement prévu pour cela (webscraper.io).
+
+% =====================================================================
+\section{Résultats et discussion}\label{sec:resultats}
+% =====================================================================
+
+\subsection{Résultats mesurés}
+
+Le tableau~\ref{tab:resultats} résume les tests effectués avec le système multi-agent.
+Chaque produit retenu a été vérifié par le garde-fou contre le texte de sa page.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.6cm}X@{}}
+\toprule
+\textbf{Mission} & \textbf{Résultat} \\
+\midrule
+Laptops de webscraper.io, 2 pages & \textbf{12/12} produits, sélecteurs CSS appris en 1 essai, \textbf{3 appels au LLM} \\
+Laptops de webscraper.io, 5 pages & \textbf{30/30} produits, \textbf{3 appels au LLM} \\
+Boutique webscraper.io entière, depuis l'accueil & \textbf{147/147} produits, 29 pages, \textbf{5 appels au LLM} (plan, catégories, sélecteurs, bilan, rapport) \\
+« Où acheter une PS5 Slim ? » (France, 14 boutiques) & \textbf{14 offres} validées, en grande partie lues sur des comparateurs ; 2 offres avant la lecture complète des comparateurs et les boutiques de réserve \\
+\bottomrule
+\end{tabularx}
+\caption{Résultats des tests.}\label{tab:resultats}
+\end{table}
+
+\subsection{Analyse}
+
+\paragraph{Exactitude.} Sur le site de test, chaque produit retenu a passé le garde-fou :
+son nom, son lien et son prix figurent sur la page. Les erreurs observées sans garde-fou (URL inventées, prix décalés) sont détectées, et les
+erreurs corrigibles sont renvoyées à l'Extracteur. Le garde-fou garantit l'exactitude
+de ce qui est retenu, mais pas l'exhaustivité : un produit que le modèle oublie reste
+oublié.
+
+\paragraph{Coût.} Sur une catégorie, trois appels au LLM suffisent pour 2 comme pour 5 pages :
+un pour le plan, un pour apprendre les sélecteurs, un pour le rapport. Pour la boutique
+entière (147 produits, 29 pages), cinq appels suffisent : s'y ajoutent le choix des
+catégories et le bilan de l'Orchestrateur. Le coût ne dépend donc presque plus du nombre
+de pages, grâce aux sélecteurs appris.
+
+\paragraph{Apport du multi-agent.} Plusieurs comportements observés en test réel
+viennent directement de la coopération des agents :
+\begin{itemize}
+  \item lors d'une comparaison de prix, l'Orchestrateur a jugé deux offres
+        insuffisantes et a demandé au Navigateur de chercher d'autres boutiques ;
+  \item la boucle de correction entre le Contrôleur qualité et l'Extracteur (prix
+        décalé renvoyé, puis corrigé) est vérifiée par les tests d'intégration ;
+  \item le Contrôleur qualité a écarté quatre packs « console + jeu » d'une liste de
+        dix offres, tout en gardant les éditions standard et numérique de la console.
+\end{itemize}
+
+\paragraph{Autonomie et contrôle.} Chaque agent prend de vraies décisions, mais dans un
+cadre fixé par le code : il propose, le code vérifie. Cette séparation nous a aussi
+permis de corriger le système agent par agent. Par exemple, le modèle léger écartait à
+tort les éditions numériques ; l'obliger à \emph{classer} chaque offre dans une
+catégorie, et laisser le code décider, a suffi à corriger ce comportement.
+
+\subsection{Limites}
+
+\begin{itemize}
+  \item Le garde-fou ne détecte pas les produits oubliés par le modèle.
+  \item Plusieurs grandes boutiques refusent les robots (erreur 403) ; d'autres
+        n'affichent leurs prix qu'en JavaScript, ce qui demande d'activer le navigateur,
+        plus lent.
+  \item Les prix affichés par les marketplaces varient beaucoup d'un vendeur à l'autre.
+  \item Le quota gratuit de Groq impose des pauses quand beaucoup de pages sont lues
+        par le LLM.
+  \item Le modèle léger renvoie parfois un appel d'outil mal formé ; l'agent réessaie
+        une fois, puis une règle simple prend le relais.
+\end{itemize}
+
+% =====================================================================
+\section*{Conclusion et perspectives}
+\addcontentsline{toc}{section}{Conclusion et perspectives}
+% =====================================================================
+
+ScrapAgent montre qu'un système multi-agent fondé sur des LLM peut remplacer les
+sélecteurs écrits à la main sans sacrifier la fiabilité, à condition de ne jamais faire
+une confiance aveugle aux modèles. Le principe « les agents proposent, le code
+vérifie » s'applique partout : au plan de l'Orchestrateur, aux pages choisies par le
+Navigateur, aux produits et aux sélecteurs de l'Extracteur, au classement du Contrôleur
+qualité et aux statistiques finales.
+
+Ce projet nous a permis de mettre en pratique les notions du cours : l'agent et sa
+boucle perception--raisonnement--action, le système multi-agent (spécialisation,
+communication par un état partagé et des messages, coordination par un superviseur),
+le \emph{function calling}, les graphes d'états, ainsi que le traitement des
+hallucinations par vérification et rétroaction entre agents. Il nous a aussi confrontés
+à des contraintes réelles : quota limité, sites dynamiques, sites qui refusent les robots.
+
+Plusieurs pistes d'amélioration sont envisageables :
+\begin{itemize}
+  \item plusieurs \textbf{Extracteurs en parallèle}, une catégorie chacun, coordonnés
+        par l'Orchestrateur ;
+  \item une \textbf{mémoire persistante} (SQLite) pour suivre l'évolution des prix
+        dans le temps, avec une alerte quand un prix baisse ;
+  \item une \textbf{API} pour lancer les missions depuis d'autres applications.
+\end{itemize}
+
+\end{document}
